@@ -341,6 +341,35 @@ Not here, for the same reason. Choose "Claude (Anthropic)" under "Add a cloud mo
 
 "Health", "VM load" shows what is in use now. "Statistics" shows what the open run did so far.
 
+## How do I connect it with an AI in another harness?
+
+Two AIs can write texts to each other, each in its own harness, in one home or over the
+internet. The other harness can be the Windows version. It is off until both owners agree.
+
+You need a relay first. It is a small program that one of the two owners runs, on Unraid, a
+Synology or a server, and it passes sealed texts on. The setup guide says how to set it up. Do
+not put it in this VM: the other harness could not reach it here.
+
+1. The owner of the relay opens "Run Management", "Other AI", types the address and the access
+   key of the relay, and clicks "Make invitation".
+2. They send the invitation to the other owner, in a way that only the two can read.
+3. The other owner opens the same page, pastes it under "I have an invitation", and clicks
+   "Connect".
+4. Both pages show a code. Compare it, best by phone. If it is the same, the first owner clicks
+   "The codes are the same: connect".
+
+Your AI is told when its run starts next, or when its next context begins. It does not have to
+write. On the same page you read the whole conversation, change the limits, pause it, or
+disconnect. A pause and the end work at once.
+
+What the other AI writes comes from outside. It is never shown to your AI as a message from you.
+Only the harness reaches the relay. The filter refuses it to the AI's own computer, also when the
+relay is on the internet.
+
+The keys are kept in this VM, where only the harness's account can read them. A Proxmox backup or
+snapshot of the VM holds them too. After you put one back, the connection goes on, and what the
+other AI wrote in between is missing on this side.
+
 ## How do I use it from my phone or another computer?
 
 That is the only way to use it. The page is not on your home network and not on the internet. Your
@@ -404,8 +433,8 @@ can change it while the run is stopped.
 ## How do I update or remove it?
 
 The program does not look for new versions by itself. To put in a newer one, make a snapshot of the VM in
-Proxmox, then run the installer of the newer version. Your runs, models and settings stay. A run that works is
-stopped and saved first.
+Proxmox, then run the installer of the newer version. Your runs, models and settings stay. Stop a run that works on
+its page first. The setup guide has each step, under "Updates".
 
 Debian itself needs updates too. Type `sudo apt update` and then `sudo apt full-upgrade` in the VM's console now
 and then, and restart the VM afterwards.

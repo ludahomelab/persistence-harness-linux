@@ -49,6 +49,9 @@ SENTENCES = (
     ("It is never shown again, stands in no backup, and the model cannot see it.",
      "It is never shown again, stands in no backup of a run, and the model cannot see it. A Proxmox backup or snapshot of the whole VM holds it."),
     ("the settings of the browser or of Windows", "the settings of the browser or of the device you are on"),
+    # connections to other AIs
+    ("Update the program. If it runs from its source, close it, delete the folder .venv in it and run from-source\\get-python.cmd again.",
+     "Run the installer again in the VM's console: sudo ./install.sh, in the folder you installed from."),
     # health, storage
     ("In PowerShell, in the project folder:", "In the VM's console:"),
     ('placeholder: "E:\\\\Backups"', 'placeholder: "/var/lib/persistence-harness/backups"'),
@@ -125,6 +128,11 @@ def of_an_answer(said):
         said = said | {"error": of_the_page(of_the_log(said["error"]))}
     if type(said.get("plain")) is str and "done" in said:
         said = said | {"plain": of_the_page(of_the_log(said["plain"]))}
+    if "missing" in said and "relays" in said:  # (the page of a connection to another AI, ui/peer.py)
+        now = said["connection"]
+        said = said | {"missing": of_the_page(said["missing"])}
+        if now:
+            said = said | {"connection": now | {"problem": of_the_page(now["problem"])}}
     if type(said.get("lines")) is list and "done" in said:  # (how a start or a stop goes)
         said = said | {"lines": [of_the_page(of_the_log(line)) if type(line) is str else line for line in said["lines"]]}
     return said

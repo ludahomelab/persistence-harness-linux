@@ -27,10 +27,13 @@ class Words(unittest.TestCase):
 
     def test_every_sentence_is_there(self):
         from app import away, devices, entry
+        from harness import peer_crypt
 
         pages = [*(ROOT / "ui" / "static").glob("*"), *(ROOT / "app" / "static").glob("*")]
         there = [f.read_text("utf-8") for f in pages if f.suffix in (".js", ".html")]
         there += [*entry.NOT_LET_IN, *entry.USE_THE_WINDOW, away.NOT_ASKED, devices.WRONG]
+        with mock.patch.dict(sys.modules, {"nacl.public": None}):
+            there.append(peer_crypt.missing())
         for old, _ in words.SENTENCES:
             self.assertTrue(any(old in text for text in there), old)
 
@@ -56,6 +59,18 @@ class Words(unittest.TestCase):
         self.assertEqual(told["lines"], ["nothing is started until Start on the page", 1])
         said = words.of_an_answer({"error": "Not on this PC.", "text": "I have a PC."})
         self.assertEqual(said, {"error": "Not in this VM.", "text": "I have a PC."})
+
+    def test_the_page_of_a_connection_to_another_ai(self):
+        from harness import peer_crypt
+
+        with mock.patch.dict(sys.modules, {"nacl.public": None}):
+            missing = peer_crypt.missing()
+        now = {"name": "PC", "problem": "The keys of this connection cannot be read on this PC."}
+        said = words.of_an_answer({"missing": missing, "relays": [], "connection": now})
+        self.assertIn("sudo ./install.sh", said["missing"])
+        self.assertNotIn(".cmd", said["missing"])
+        self.assertEqual(said["connection"], {"name": "PC", "problem": "The keys of this connection cannot be read in this VM."})
+        self.assertIsNone(words.of_an_answer({"missing": "", "relays": [], "connection": None})["connection"])
 
     def test_the_help_names_nothing_that_is_not_here(self):
         text = (ROOT / "app" / "docs" / "HOW-TO-LINUX.md").read_text("utf-8")
