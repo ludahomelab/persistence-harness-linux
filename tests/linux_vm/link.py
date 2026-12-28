@@ -291,9 +291,11 @@ def home() -> None:
     row, now = checkpoint("connected")
     check("a checkpoint is saved while connected", row, json.dumps(now.get("result")))
     time.sleep(GAP)
+    before = len(log())
     other("say", text="after the checkpoint")
-    came()
-    check("a text after it is read", "> after the checkpoint" in read_until("after the checkpoint")[-1])
+    came(after=before)
+    shown = read_until("after the checkpoint")
+    check("a text after it is read", "> after the checkpoint" in shown[-1], shown)
     stop()
     if load("connected"):
         check("after loading it the connection still stands, with the whole conversation", peer()["state"] == "open" and "after the checkpoint" in dict(texts("in")), json.dumps(texts("in")))
@@ -302,8 +304,9 @@ def home() -> None:
         mark = "from the loaded checkpoint"
         told = say(mark)
         check("the AI writes on from the checkpoint, and it arrives once", "[sent;" in told and arrives(mark), told)
+        before = len(log())
         other("say", text="to the loaded checkpoint")
-        came()
+        came(after=before)
         shown = read_until("(all of them)")
         check("a new text comes, and the one from after the checkpoint does not come twice",
               any("> to the loaded checkpoint" in s for s in shown) and "[no text" in shown[-1] and not any("> after the checkpoint" in s for s in shown), shown)  # fmt: skip
@@ -395,7 +398,7 @@ def https() -> None:
     connect(NAME_RELAY, NAME_KEY, invites=False)
     talk()
     walls(NAME_RELAY)
-    seen = "for u in https://www.debian.org/ https://deb.debian.org/; do curl -sS -m 20 -o /dev/null -w \"$u %{http_code}\\n\" $u 2>&1; done; echo seen-$((60+$N))"
+    seen = "for u in https://www.debian.org/ https://deb.debian.org/; do curl -sS -m 20 --retry 3 --retry-all-errors -o /dev/null -w \"$u %{http_code}\\n\" $u 2>&1; done; echo seen-$((60+$N))"
     before = shell(seen.replace("$N", "1"), "seen-61")
     check("(the AI reaches two public websites)", "www.debian.org/ 200" in before and "deb.debian.org/ 200" in before, before)
     a_public_relay("https://www.debian.org")
@@ -442,7 +445,8 @@ def meet() -> None:
     check("a pause of the other owner is known here", until(lambda: peer()["paused_there"], 60))
     other("pause", on=False)
     other("end")
-    check("Disconnect there ends it here", until(lambda: peer()["state"] == "ended" and peer()["ended_how"] == "there", 90), peer().get("ended_how"))
+    ended = until(lambda: peer()["state"] == "ended" and peer()["ended_how"] == "there", 90)
+    check("Disconnect there ends it here", ended, json.dumps([peer(), other("state")]) + host("grep -h -i 'other ai\\|relay' /var/lib/persistence-harness/data/storage/prepared/*/data/harness-log.txt | tail -8"))
     status, said = do("accept", invitation=invitation, name="Two")
     check("the relay does not take a used invitation again", status == 409 and "not valid" in said["error"], said.get("error"))
 

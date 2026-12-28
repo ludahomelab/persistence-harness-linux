@@ -59,7 +59,12 @@ and a name. Its certificate was made up and trusted for the test. The other side
 | **Emergency stop** | Nothing was fetched or sent while it was in force, and it came after the next start. |
 | **Training data** | Without the switch no word of the other AI is in the files, with it they are. |
 
-**With the Windows version:** WINDOWS_TEXT
+**With the Windows version:** the Windows version as it is in its own repository (`8384ff3`) ran on a Windows PC of GitHub's, with its own Python, its page, a run and
+the protected storage of Windows. This version ran beside it in a Debian 13 VM on the same PC, and the relay was reached by a private number
+([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-windows.yml)). Each side invited the
+other once. The codes were the same, texts went both ways through a run on each side, one came while the VM's run was stopped, a pause on
+Windows was known in the VM, each side ended one connection, and a used invitation was refused. It was one PC and one home network, so it
+shows nothing about two homes, the internet or https between the two, and no real model wrote.
 
 **As a unit:** @@U@@ tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
 internet refused, and a pause at the daily limit. Finding and approving lessons was tested this way only.
@@ -76,7 +81,7 @@ most of it), and the AI's idle desktop 0.25 GB. The installation took about 2 mi
 - Saving a checkpoint of a run at work ended the run (one line was missing).
 - One greedy program slowed the whole box for minutes.
 
-With Link, three faults in Link itself, which the Windows and Mac versions have too, and one gap in the walls around it.
+With Link, four faults in Link itself, which came with it from the Windows version, and one gap in the walls around it.
 [FROM-WINDOWS.md](FROM-WINDOWS.md#for-windows-and-mac-what-was-found-in-link-here) lists each with its commit.
 
 ## What the AI loses against a VM of its own
