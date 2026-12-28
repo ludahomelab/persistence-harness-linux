@@ -4,6 +4,7 @@ KVM does the work. It is QEMU, not Proxmox: nothing here says that Proxmox itsel
 
     vm.py base <netinst.iso>      install Debian 13 on base.qcow2, unattended
     vm.py boot | off | wait | cut  a copy-on-write disk over base.qcow2; it keeps running
+    vm.py snapshot | back         while it is off: keep its disk as it is, and put that back
     vm.py run <command>           as root in it
     vm.py put <file> <to> | get <file> <to>
     vm.py shot <file.png>         the screen as QEMU sees it, from outside
@@ -168,6 +169,10 @@ def main(argv: list[str]) -> None:
             boot()
         case ["again"]:
             boot(fresh=False)
+        case ["snapshot"]:
+            subprocess.run(["qemu-img", "snapshot", "-c", "kept", WORK / "test.qcow2"], check=True)
+        case ["back"]:
+            subprocess.run(["qemu-img", "snapshot", "-a", "kept", WORK / "test.qcow2"], check=True)
         case ["wait"]:
             wait()
         case ["off"]:

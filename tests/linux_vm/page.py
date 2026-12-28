@@ -7,14 +7,17 @@ import re
 import sys
 
 sys.path.insert(0, "/opt/persistence-harness")
-from linux import cli  # noqa: E402
 
 
 class Page:
-    """As the harness's own account: nobody else is answered. So the whole test runs in a child."""
+    """As the harness's own account: nobody else is answered. So the whole test runs in a child.
+    `facts`: address and key of another version's program, as that keeps them (other_side.py)."""
 
-    def __init__(self):
-        facts = cli._facts()
+    def __init__(self, facts=None):
+        if facts is None:
+            from linux import cli
+
+            facts = cli._facts()
         self.port, self.key = int(facts["address"].rpartition(":")[2]), facts["key"]
         self.origin = facts["address"]
         self.cookie = self.token = self.run = self.begun = ""
@@ -51,6 +54,14 @@ class Page:
         status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
         return status, json.loads(said or b"null")
 
+    def save(self, path, file):
+        """What the page would download, into a file."""
+        path += ("&" if "?" in path else "?") + f"run={self.run}"
+        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
+        with open(file, "wb") as out:
+            out.write(said)
+        return status, len(said)
+
     def post(self, path, body=None, seconds=300):
         headers = {"Cookie": self.cookie, "Origin": self.origin, "X-Window-Token": self.token,
                    "Content-Type": "application/json"}  # fmt: skip
@@ -59,6 +70,8 @@ class Page:
 
 
 def main():
+    from linux import cli
+
     cli._as_the_harness()
     page = Page()
     print("page", page.enter()[0])

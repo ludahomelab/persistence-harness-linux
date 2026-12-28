@@ -26,43 +26,11 @@ jobs:
     timeout-minutes: 100
     env:
       VM_WORK: /mnt/vm
-      ISO: debian-13.8.0-amd64-netinst.iso
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Tools
-        run: |
-          sudo mkdir -p "$VM_WORK" && sudo chown "$USER" "$VM_WORK"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg spice-client-gtk
-          sudo chmod 666 /dev/kvm
-      - id: base
-        uses: actions/cache/restore@v5
-        with:
-          path: |
-            /mnt/vm/base.qcow2
-            /mnt/vm/key
-            /mnt/vm/key.pub
-          key: base-${{ hashFiles('tests/linux_vm/base.cfg') }}-1
-      - name: Install Debian 13 from its own installer
-        if: steps.base.outputs.cache-hit != 'true'
-        run: |
-          cd "$VM_WORK"
-          curl -fsSLO "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/$ISO"
-          curl -fsSL https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA512SUMS | grep " $ISO\$" | sha512sum -c -
-          python3 "$GITHUB_WORKSPACE/tests/linux_vm/vm.py" base "$ISO" || { tail -50 install.log; exit 1; }
-          rm "$ISO"; ls -la
-      - uses: actions/cache/save@v5
-        if: steps.base.outputs.cache-hit != 'true'
-        with:
-          path: |
-            /mnt/vm/base.qcow2
-            /mnt/vm/key
-            /mnt/vm/key.pub
-          key: ${{ steps.base.outputs.cache-primary-key }}
-      - name: Start it
-        run: python3 tests/linux_vm/vm.py boot
+      - uses: ./.github/actions/debian-vm
       - name: Install Persistence Harness
         run: |
           git archive --format=tar.gz -o /tmp/source.tgz HEAD
@@ -156,4 +124,113 @@ jobs:
         if: always()
         with:
           name: ${{ matrix.part }}
+          path: out
+
+  # An update of a VM that was set up with the version from before (9882947), and then the connection to an AI in
+  # another harness. The relays are the two of relay/, in containers beside the VM as they would be at home and on a
+  # VPS. The other side is the same program's parts, without a run (tests/linux_vm/other_side.py). The Windows version
+  # as the other side is in linux-windows.yml.
+  link:
+    name: link
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      VM_WORK: /mnt/vm
+      OLD: "9882947"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/debian-vm
+      - name: Two relays beside the VM, one with http and a number, one with https and a name
+        run: |
+          docker compose -f relay/paste-home.yaml -p home up -d
+          RELAY_DOMAIN=relay.made-up.internal docker compose -f relay/paste-vps.yaml -p vps up -d
+          sleep 15; docker ps
+          mine=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+')
+          key() { docker compose -f relay/$1.yaml -p $2 exec -T relay cat /data/access-key.txt; }
+          echo "RELAYS=HOME_RELAY=http://$mine:8787 NAME_RELAY=https://relay.made-up.internal KEY=$(key paste-home home) NAME_KEY=$(RELAY_DOMAIN=x key paste-vps vps)" >> "$GITHUB_ENV"
+          RELAY_DOMAIN=x docker compose -f relay/paste-vps.yaml -p vps exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > /tmp/made-up-ca.crt
+          echo "$mine relay.made-up.internal" | sudo tee -a /etc/hosts
+          python3 tests/linux_vm/vm.py put /tmp/made-up-ca.crt /root/
+          python3 tests/linux_vm/vm.py run "echo $mine relay.made-up.internal >> /etc/hosts"
+      - name: The other side, and a made-up model server
+        run: |
+          nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
+          python3 -m venv /tmp/other
+          grep -vE '^(#|$|fastembed|onnxruntime|py_rust_stemmers|mmh3|loguru|win32_setctime|numpy)' requirements.txt > /tmp/wanted.txt
+          /tmp/other/bin/pip install -q -r /tmp/wanted.txt
+          cat /tmp/made-up-ca.crt >> "$(/tmp/other/bin/python -c 'import certifi; print(certifi.where())')"
+          nohup /tmp/other/bin/python -B tests/linux_vm/other_side.py code > /tmp/other.log 2>&1 &
+          sleep 3; curl -sS http://127.0.0.1:8098/state
+      - name: Install the version from before
+        run: |
+          git archive --format=tar.gz -o /tmp/old.tgz "$OLD"; git archive --format=tar.gz -o /tmp/source.tgz HEAD
+          python3 tests/linux_vm/vm.py put /tmp/old.tgz /root/; python3 tests/linux_vm/vm.py put /tmp/source.tgz /root/
+          python3 tests/linux_vm/vm.py run 'cd /root; for f in old source; do mkdir -p $f; tar -C $f -xzf $f.tgz; done; cd old && ./install.sh'
+      - name: A run made by the version from before
+        id: old
+        timeout-minutes: 12
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/link.py old'
+      - name: The update
+        run: python3 tests/linux_vm/vm.py run 'cd /root/source && time ./install.sh'
+      - name: Nothing of the run is lost
+        id: updated
+        timeout-minutes: 12
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/link.py updated'
+      - name: A relay on the home network
+        id: home
+        timeout-minutes: 30
+        if: ${{ !cancelled() && steps.old.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run "cd /root && $RELAYS python3 -B source/tests/linux_vm/link.py home"
+      - name: The VM is off for a while
+        id: start
+        timeout-minutes: 12
+        if: ${{ !cancelled() && steps.home.outcome != 'skipped' }}
+        run: |
+          python3 tests/linux_vm/vm.py off
+          curl -sS -d '{"text": "while the VM was off"}' http://127.0.0.1:8098/say
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run "cd /root && $RELAYS python3 -B source/tests/linux_vm/link.py after-start"
+      - name: A snapshot of the whole VM is put back
+        id: back
+        timeout-minutes: 20
+        if: ${{ !cancelled() && steps.start.outcome != 'skipped' }}
+        run: |
+          python3 tests/linux_vm/vm.py off
+          python3 tests/linux_vm/vm.py snapshot
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run "cd /root && $RELAYS python3 -B source/tests/linux_vm/link.py before-back"
+          python3 tests/linux_vm/vm.py off
+          python3 tests/linux_vm/vm.py back
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run "cd /root && $RELAYS python3 -B source/tests/linux_vm/link.py after-back"
+      - name: A relay with a name, over https
+        id: https
+        timeout-minutes: 20
+        if: ${{ !cancelled() && steps.home.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run "cd /root && $RELAYS python3 -B source/tests/linux_vm/link.py https"
+      - name: The page in a real browser, while connected
+        id: look
+        timeout-minutes: 8
+        if: ${{ !cancelled() && steps.https.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/look.py connected'
+      - name: What the other side and the relays said
+        if: always()
+        run: tail -40 /tmp/other.log; docker compose -p home logs --tail 20 | grep -v "access key"; docker compose -p vps logs --tail 20 relay | grep -v "access key" || true
+      - name: What it looked like
+        if: always()
+        run: |
+          mkdir -p out
+          python3 tests/linux_vm/vm.py shot out/outside.png || true
+          python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager > /root/journal.txt; mkdir -p /root/stage1; cp /root/journal.txt /var/lib/persistence-screen/xorg.log /var/lib/persistence-harness/machine/logs/*.log /root/stage1/ 2>/dev/null; true' || true
+          python3 tests/linux_vm/vm.py get /root/stage1 out/ || true
+          cp /mnt/vm/serial.log out/ || true
+          ls -la out out/stage1
+          for f in out/*.png out/stage1/*.png; do echo "PICTURE $f"; python3 tests/linux_vm/vm.py small "$f" | base64 -w0; echo; done || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: link
           path: out

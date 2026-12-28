@@ -1,6 +1,6 @@
 """The page as a real browser shows it: Firefox without a window, driven through Marionette, as the harness's own account.
 
-    python3 look.py      as root on the test machine (installs firefox-esr there), while a run is open"""
+    python3 look.py [connected]      as root on the test machine (installs firefox-esr there), while a run is open"""
 
 import base64
 import json
@@ -94,7 +94,7 @@ def main() -> None:
         fox.picture("page-live")
         check("the page opens whole in a real browser", "did not load completely" not in text and len(text) > 200, text[:300])
         fox.run("window.faults = []; window.addEventListener('error', (e) => window.faults.push(e.message)); window.addEventListener('unhandledrejection', (e) => window.faults.push(String(e.reason)))")
-        for name, script, wanted in PLACES:
+        for name, script, wanted in PLACES if len(sys.argv) < 2 else CONNECTED:
             fox.run(script)
             time.sleep(4)
             text = fox.run("return document.body.innerText + (document.getElementById('sidebar-help').getAttribute('aria-current') ? document.body.textContent : '')")
@@ -113,7 +113,14 @@ PLACES = (
     ("settings", "openDrawer('program')", "Go on after a restart"),
     ("devices", "openDrawer('devices')", "Remote Access"),
     ("training", "openDrawer('training')", "Count"),
+    ("other-ai", "openDrawer('peer')", "Make invitation"),
     ("help", "document.getElementById('sidebar-help').click()", "How do I start?"),
+)
+
+# look.py connected: while the run is connected to another AI
+CONNECTED = (
+    ("other-ai-connected", "openDrawer('peer')", "Conversation"),
+    ("training-with-other-ai", "openDrawer('training')", "Include the other AI's texts"),
 )
 
 if __name__ == "__main__":

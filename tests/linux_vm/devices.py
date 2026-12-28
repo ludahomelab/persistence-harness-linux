@@ -110,9 +110,11 @@ def main() -> int:
     status, text = laptop.load()
     check("it sees the whole page", status == 200 and laptop.token and laptop.run, status)
     run = f"?run={laptop.run}"
-    for path in ("/api/poll", "/api/training", "/api/training/lessons", "/api/runs", "/api/screen"):
+    for path in ("/api/poll", "/api/training", "/api/training/lessons", "/api/peer", "/api/runs", "/api/screen"):
         status, text = laptop.ask("GET", path + (run if path != "/api/runs" else ""))
         check(f"from the laptop: {path}", status == 200, f"{status} {text[:80]}")
+    status, text = laptop.ask("POST", "/api/peer/invite", {"relay": "http://relay.example.com:8787", "key": "made-up", "name": ""})
+    check("from the laptop: another AI can be invited (this address is refused in words)", status == 409 and b"https" in text, f"{status} {text[:200]}")
     given = {"first": None, "last": None, "every_model": False, "messages": False}
     status, text = laptop.ask("POST", "/api/training/make", given)
     check("from the laptop: training data is counted", status == 200, f"{status} {text[:200]}")

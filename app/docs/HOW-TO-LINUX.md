@@ -191,7 +191,8 @@ any device that you let in. The run can go on meanwhile.
 1. Open "History", "Training data".
 2. Choose the contexts, and whether you want only replies of the model that answers now.
 3. Leave "Include my messages to the model" off, unless you want them in the files. The
-   AI's own replies may still quote them.
+   AI's own replies may still quote them. The same goes for the texts of another AI, where
+   this run was connected to one.
 4. Click "Count". You see how many contexts, replies, tool calls and fixed mistakes there
    are.
 5. Click "Download training data".

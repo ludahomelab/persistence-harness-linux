@@ -1,0 +1,42 @@
+name: A Debian 13 VM, as Proxmox puts one together
+description: Installs Debian 13 with its own installer (kept for the next time) and starts the VM (tests/linux_vm/vm.py).
+
+runs:
+  using: composite
+  steps:
+    - name: Tools
+      shell: bash
+      run: |
+        sudo mkdir -p "$VM_WORK" && sudo chown "$USER" "$VM_WORK"
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg spice-client-gtk
+        sudo chmod 666 /dev/kvm
+    - id: base
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          /mnt/vm/base.qcow2
+          /mnt/vm/key
+          /mnt/vm/key.pub
+        key: base-${{ hashFiles('tests/linux_vm/base.cfg') }}-1
+    - name: Install Debian 13 from its own installer
+      if: steps.base.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        cd "$VM_WORK"
+        ISO=debian-13.8.0-amd64-netinst.iso
+        curl -fsSLO "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/$ISO"
+        curl -fsSL https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA512SUMS | grep " $ISO\$" | sha512sum -c -
+        python3 "$GITHUB_WORKSPACE/tests/linux_vm/vm.py" base "$ISO" || { tail -50 install.log; exit 1; }
+        rm "$ISO"; ls -la
+    - uses: actions/cache/save@v5
+      if: steps.base.outputs.cache-hit != 'true'
+      with:
+        path: |
+          /mnt/vm/base.qcow2
+          /mnt/vm/key
+          /mnt/vm/key.pub
+        key: ${{ steps.base.outputs.cache-primary-key }}
+    - name: Start it
+      shell: bash
+      run: python3 tests/linux_vm/vm.py boot
