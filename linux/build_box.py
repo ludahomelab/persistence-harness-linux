@@ -83,11 +83,14 @@ def write_known_hosts(keys: Path, port: int) -> None:
     (keys / "known_hosts").write_text(f"[127.0.0.1]:{port} {kind} {key}\n", "ascii")
 
 
+DOOR_UNITS = ("harness-door.socket", "harness-door@.service", "desktop.service", "getty.target")
+
+
 @contextlib.contextmanager
-def attached(disk: Path):
+def attached(disk: Path, *more: str):
     tool("modprobe", "nbd", "max_part=0")
     tool("qemu-nbd", f"--connect={DEVICE}", "--format=qcow2", "--discard=unmap",
-         "--detect-zeroes=unmap", disk)  # fmt: skip
+         "--detect-zeroes=unmap", *more, disk)  # fmt: skip
     try:
         tool("udevadm", "settle")
         for _ in range(100):
@@ -151,6 +154,22 @@ def _fill(root: Path, keys: Path, log, admin: bool) -> None:
     shutil.rmtree(files)
 
 
+def _is_whole(work: Path) -> None:
+    """The packed disk has what was made last: read back before it is ever used."""
+    at = work / "look"
+    at.mkdir()
+    with attached(work / "clean.qcow2", "--read-only") as device:
+        tool("mount", "-o", "ro,noload", device, at)
+        try:
+            units = at / "etc" / "systemd" / "system"
+            missing = [name for name in (*DOOR_UNITS, "default.target") if not os.path.lexists(units / name)]
+            print("CHECK", missing, sorted(os.listdir(units))[:60], flush=True)
+        finally:
+            tool("umount", at)
+    if missing:
+        raise BuildError(f"The AI's system was not packed whole: {', '.join(missing)} is missing.")
+
+
 def build(machine: Path, port: int, *, size_gb: int, admin: bool, say=print) -> Path:
     """The clean disk. A finished one is never replaced."""
     clean, keys = machine / "disks" / "clean.qcow2", machine / "keys"
@@ -175,10 +194,12 @@ def build(machine: Path, port: int, *, size_gb: int, admin: bool, say=print) -> 
                         _fill(root, work / "keys", log, admin)
                     finally:
                         tool("fstrim", root)
+                        tool("sync", "--file-system", root)
         say("Packing the AI's system ...")
         tool("qemu-img", "convert", "-c", "-O", "qcow2", "-o", "compression_type=zstd",
              work / "raw.qcow2", work / "clean.qcow2")  # fmt: skip
         tool("qemu-img", "check", "-q", work / "clean.qcow2")
+        _is_whole(work)
         clean.parent.mkdir(exist_ok=True)
         shutil.rmtree(keys, ignore_errors=True)
         (work / "keys").rename(keys)

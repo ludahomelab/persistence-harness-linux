@@ -28,10 +28,11 @@ OUT = Path("/root/stage1")
 bad = []
 # What the system in the box says of itself, when nobody can get in by the door.
 LOOK = """leader=$(pgrep -P $(systemctl show -P MainPID ph-box) | head -1); echo "leader $leader"
-in() { echo "--- $*"; timeout 20 nsenter -t $leader -m -u -i -n -p -C "$@" 2>&1 | cut -c1-220; }
-in ps axo pid,user,stat,args; in systemctl --no-pager --failed; in systemctl --no-pager list-jobs; in systemctl is-system-running
-in ls -la /run/harness /run/harness/door /run/harness/x11 /tmp/.X11-unix; in findmnt -n; in id
-in journalctl -b --no-pager -n 120; ls -la /run/persistence-harness/door; journalctl -k -b --no-pager | tail -30"""
+inbox() { echo "--- $*"; timeout 20 nsenter -t $leader -m -u -i -n -p -C "$@" 2>&1 | cut -c1-220; }
+inbox ps axo pid,user,stat,args; inbox systemctl --no-pager --failed; inbox ls -la /etc/systemd /etc/systemd/system; inbox id
+inbox systemctl show -p UnitPath --no-pager; inbox cat /etc/machine-id; inbox findmnt -n; inbox systemctl status harness-door.socket ssh.service --no-pager
+inbox ls -la /run/harness /run/harness/door /run/harness/x11 /tmp/.X11-unix; ls -la /run/persistence-harness/door; ls -la /run/persistence-harness-box/root/etc/systemd/system
+journalctl -k -b --no-pager | tail -30"""
 
 
 def check(name: str, good, said: object = "") -> None:
