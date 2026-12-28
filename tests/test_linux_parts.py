@@ -52,6 +52,8 @@ class Words(unittest.TestCase):
         self.assertEqual(one_log_line(line), line)
         with mock.patch.dict(os.environ, {"PERSISTENCE_HARNESS_IN_VM": "1"}):
             self.assertEqual(one_log_line(line), "it starts with the machine: Start on the page. Use “sudo persistence-harness emergency-stop”")
+        told = words.of_an_answer({"done": True, "lines": ["nothing is started until Start the model.cmd", 1]})
+        self.assertEqual(told["lines"], ["nothing is started until Start on the page", 1])
         said = words.of_an_answer({"error": "Not on this PC.", "text": "I have a PC."})
         self.assertEqual(said, {"error": "Not in this VM.", "text": "I have a PC."})
 

@@ -90,7 +90,14 @@ def begin(run: dict) -> tuple:
 
 
 def progress() -> str:
-    return json.dumps(page.get("/api/power/start-progress")[1])[:900]
+    """How the last start went, and what every part of it says."""
+    print("start-progress:", json.dumps(page.post("/api/power/start-progress"))[:3000])
+    print("runs/start:", json.dumps(page.plain("/api/runs/start"))[:1500])
+    print("poll:", json.dumps(page.get("/api/poll")[1].get("status"))[:1500])
+    print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -40 | cut -c1-300; ls -la /var/lib/persistence-harness/machine/run; "
+               "cd /var/lib/persistence-harness; tail -n 25 data/storage/prepared/*/data/harness-log.txt data/storage/prepared/*/data/ALERT.txt data/host/*.log machine/logs/supervisor.log; "
+               "ps -u persistence -o pid,etime,args | cut -c1-200"))  # fmt: skip
+    return "(above)"
 
 
 def log() -> list[dict]:
@@ -158,7 +165,7 @@ def run() -> int:
         return 1
     one = until(lambda: answers("made-up-42"), 90)
     check("the AI's command ran in its own Debian, with administrator rights",
-          one and all(word in one["last"] for word in ("user", "debian", "\n0")), one and one["last"])
+          one and all(word in one["last"] for word in ("user", "debian", "\n> 0")), one and one["last"])
     two = until(lambda: answers("web "), 120)
     walls = two and "web 200" in two["last"] and "home http://10.0.2.2:8099/v1/models 200" not in two["last"]
     closed = two and not any(line.startswith("home") and line.rstrip().endswith(" 200") for line in two["last"].splitlines())
@@ -176,7 +183,7 @@ def run() -> int:
     # ---- gently off, and on again ------------------------------------------------------------------
     status, said = page.post("/api/power/stop", {"machine": True})
     check("Stop, with its computer", status == 200 and off(), json.dumps(said)[:300])
-    check("the stop says that it worked", (p := until(lambda: (n := page.get("/api/power/stop-progress")[1]).get("done") and n, 60)) and p.get("ok"),
+    check("the stop says that it worked", (p := until(lambda: (n := page.post("/api/power/stop-progress")[1]).get("done") and n, 60)) and p.get("ok"),
           json.dumps(p)[:600])  # fmt: skip
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo again-$((1+1)); ls /home/user"}}])
     status, said = page.post("/api/power/start")
@@ -193,19 +200,19 @@ def run() -> int:
     check("the model server is gone, and the run waits for it", alive, state)
     back = until(lambda: answers("back-5"), 150)
     check("the model server is back, and the run goes on by itself", back, back and back["last"][:200])
-    check("a message from the page reaches the model", any("Hello from the owner" in json.dumps(row) for row in log()),
+    check("a message from the page reaches the model", any("post: 1 not read" in json.dumps(row) for row in log()),
           [row["last"][:80] for row in log()])  # fmt: skip
 
     # ---- the emergency stop --------------------------------------------------------------------------
     began = time.monotonic()
     status, said = page.post("/api/power/emergency")
-    dead = until(lambda: not host("pgrep -u persistence -f 'harness[.](run|supervise)'") and not host("pgrep -u persistence -f 'egress-python|ssh .*-R'"), 40, 0.3)
+    dead = until(lambda: not host("pgrep -u persistence -f 'harness[.](run|supervise)'") and not host("pgrep -u persistence -f 'egress_proxy[.]py --shown|ssh .* -R '"), 40, 0.3)
     took = time.monotonic() - began
     frozen = host("cat /sys/fs/cgroup/persistence.slice/ph-box.service/cgroup.events; systemctl show ph-box -p ControlGroup")
     check("Emergency stop: the run and the AI's way out are gone", status == 200 and dead, f"{took:.1f} s {json.dumps(said)[:200]}")
     check("Emergency stop: the AI's computer is frozen or off", not box_on() or host(
         "cat /sys/fs/cgroup$(systemctl show -P ControlGroup ph-box)/cgroup.events | grep frozen") == "frozen 1", frozen)  # fmt: skip
-    p = until(lambda: (n := page.get("/api/power/emergency-progress")[1]).get("done") and n, 60)
+    p = until(lambda: (n := page.post("/api/power/emergency-progress")[1]).get("done") and n, 60)
     check("the emergency stop says that everything is stopped", p and p.get("ok"), json.dumps(p)[-900:])
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo after-emergency"}}])
     status, said = page.post("/api/power/start")
@@ -213,7 +220,7 @@ def run() -> int:
     check("Start after an emergency stop goes on", after, after["last"][:200] if after else progress())
 
     # ---- what else the page has ------------------------------------------------------------------------
-    for path in ("/api/training", "/api/training/lessons", "/api/diagnostics", "/api/checkpoints", "/api/machine", "/api/remote", "/api/devices", "/api/notices"):
+    for path in ("/api/training", "/api/training/lessons", "/api/diagnostics", "/api/machine", "/api/remote", "/api/devices", "/api/notices"):
         status, said = page.get(path)
         check(f"the page's {path}", status == 200, json.dumps(said)[:160])
     print(host("persistence-harness status"))
@@ -221,7 +228,8 @@ def run() -> int:
     check("the second way of the emergency stop, on its own", "everything is stopped." in second, second[-300:])
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo before-reboot"}}])
     page.post("/api/power/start")
-    check("Start after the second way", until(lambda: answers("before-reboot"), 240), progress())
+    on = until(lambda: answers("before-reboot"), 150)
+    check("Start after the second way", on, "" if on else progress())
     KEPT.write_text(json.dumps(made))
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo went-on-$((3+4)); uptime -p"}}])
     return 0

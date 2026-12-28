@@ -36,19 +36,19 @@ class Page:
         return self.load()
 
     def load(self):
-        status, _, text = self.ask("GET", "/", None, {"Cookie": self.cookie})
+        status, _, text = self.ask("GET", "/", None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
         found = dict(re.findall(rb'<meta name="window-([a-z]+)" content="([^"]*)">', text))
         self.token, self.run, self.begun = (found.get(name, b"").decode() for name in (b"token", b"run", b"start"))
         return status, text
 
     def get(self, path):
         path += ("&" if "?" in path else "?") + f"run={self.run}"
-        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie})
+        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
         return status, json.loads(said or b"null")
 
     def plain(self, path):
         """For what the application answers, whichever run is shown."""
-        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie})
+        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
         return status, json.loads(said or b"null")
 
     def post(self, path, body=None, seconds=300):
