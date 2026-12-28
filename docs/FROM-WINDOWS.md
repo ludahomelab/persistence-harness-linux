@@ -3,7 +3,9 @@
 What was kept, what was changed and what was left out, and why.
 
 It is built on two histories, both kept whole in this repository: the live Windows version (`38155dc`, pull request
-21) and the Mac port (`f58552c`). They were merged in `c890cec`. Everything after that is the Linux version.
+21) and the Mac port (`f58552c`). They were merged in `c890cec`. The connection to AIs in other harnesses, "Link", came later from the
+Windows version (`8384ff3`, pull requests 22 and 23), merged with its history and without a conflict. Everything else is the Linux
+version.
 
 ## In one look
 
@@ -31,6 +33,8 @@ These are the same files, so their repairs and tests hold here too:
 - **Training data and lessons** (18 to 21), with the last repair of the Approve button.
 - Remote access through Tailscale, with codes, "Allow", and one more account (16).
 - The recipe of the AI's desktop, `vm/build/setup.sh`: the same Xfce, Firefox, fonts and account.
+- **The connection to an AI in another harness** (22 and 23): the page, the tools, the encryption, the relay and its files. A Linux and a
+  Windows version speak with each other as two Windows ones do.
 
 ## Changed
 
@@ -51,6 +55,21 @@ These are the same files, so their repairs and tests hold here too:
   stay the same as on Windows, so a later repair there can be merged here.
 - **Python 3.13** from Debian instead of 3.14.
 - **Its folders** follow Linux: the program in `/opt/persistence-harness`, everything of yours in `/var/lib/persistence-harness`.
+
+- **The way to the relay.** The web filter refuses the AI's computer every relay that the harness knows (`vm/relay_wall.py`), because one on
+  the internet would otherwise be a public address like any other.
+- **An update that breaks off** leaves the version from before whole and starts it again (`linux/install.py`).
+
+## For Windows and Mac: what was found in Link here
+
+The first two are commits that touch only shared files and their tests, so they can be taken over as they are (`git cherry-pick -x`). Of the
+third, `vm/relay_wall.py` and the change in `vm/egress_proxy.py` are the part for every system.
+
+| What was wrong | Repaired in |
+|---|---|
+| After a backup or a snapshot of the whole PC or VM was put back, the numbers of the messages started again where the backup stood. The other side threw the new texts away as known ones and confirmed them, so the page said "Delivered" for texts that nobody got. | `d250c2e` |
+| When the connection was ended right after a text was sent, the sender's page said "Not delivered" although it could have arrived, and on the other side a text that the AI had not got went on "waiting" for ever. | `a756ea6` |
+| The AI's computer could open a relay that is on the internet. It could do nothing there without a key, but only the harness is meant to reach it. On Windows the filter's command line then needs `--relays` with the path of `peer.db` (in `vm/supervise.py`, and in the pattern of `vm/config.ps1` that knows the filter by its command line). On a Mac without a VM the same filter is started by `harness/sandbox_world.py`, which needs the same addition. | `6a27e7d` |
 
 ## Left out
 
@@ -88,7 +107,7 @@ computer of its own, and it rests on a Mac program. **Not used:** its scripts in
 
 ## The tests that came along
 
-Six of the twelve test files apply and pass, on Debian's own Python. The other six are for parts that are left out: the crash detection of
+Thirteen of the nineteen test files apply and pass, on Debian's own Python, among them all seven of Link. The other six are for parts that are left out: the crash detection of
 QEMU under Windows, the choice of a local engine, NemoChonk, Windows' folder dialog, and night mode (two files). They stay in the repository,
 unchanged, and are not counted here. `python3 tests/linux_vm/units.py` runs those that apply, with the new ones.
 

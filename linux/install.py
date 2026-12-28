@@ -132,6 +132,8 @@ def code() -> None:
         paths.CODE.rename(old)
     new.rename(paths.CODE)
     shutil.rmtree(old, ignore_errors=True)
+    # (made ready here, because the harness's account may not write there)
+    tool(paths.VENV / "bin" / "python", "-m", "compileall", "-q", "-j", "0", paths.CODE, ok=(0, 1))
 
 
 def python() -> None:
@@ -145,8 +147,6 @@ def python() -> None:
     listed.write_text("\n".join(wanted) + "\n")
     pip = [paths.VENV / "bin" / "python", "-m", "pip", "--disable-pip-version-check", "--no-input"]
     tool(*pip, "install", "--quiet", "--no-cache-dir", "--only-binary=:all:", "--requirement", listed)
-    # (made ready here, because the harness's account may not write there)
-    tool(paths.VENV / "bin" / "python", "-m", "compileall", "-q", "-j", "0", paths.CODE, ok=(0, 1))
 
 
 def as_harness(*words) -> None:
@@ -272,6 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--owner", default="", metavar="NAME",
                         help="your own account for the VM's consoles, if Debian's installer made none")  # fmt: skip
     given = parser.parse_args(argv)
+    running = False
     try:
         check()
         apt()
@@ -284,8 +285,8 @@ def main(argv: list[str] | None = None) -> int:
             raise InstallError("A run is at work. Stop it on its page first, then run this again.")
         if running:
             tool("systemctl", "stop", paths.APP_UNIT)
+        python()  # (before the program: when this fails, the version from before is still whole)
         code()
-        python()
         machine_folder()
         services()
         places()
@@ -302,6 +303,8 @@ def main(argv: list[str] | None = None) -> int:
         tool("systemctl", "restart", paths.APP_UNIT)
     except (InstallError, build_box.BuildError, OSError) as error:
         print(f"\nNot finished: {error}", file=sys.stderr)
+        if running:  # an update: the page is to be there again, with whichever version is in place
+            subprocess.run(["systemctl", "start", paths.APP_UNIT], check=False)
         return 1
     say("")
     say("Done. Next, let your other computers in:")

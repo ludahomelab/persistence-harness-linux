@@ -1,7 +1,10 @@
 # Checklist for your real Proxmox
 
-Go through it once, from top to bottom, after [SETUP-PROXMOX.md](SETUP-PROXMOX.md). It takes about an hour. Write down
+Go through it once, from top to bottom, after [SETUP-PROXMOX.md](SETUP-PROXMOX.md). Steps 1 to 33 take about an hour. Write down
 the number of every step whose result is different. Commands go into the text console (xterm.js), one line at a time.
+
+**Is your VM set up already, with the version from before the connection to other AIs?** Do 34 to 38 first. The steps before them are
+the same as they were, so you only need those that you have not done yet.
 
 ## The VM
 
@@ -60,6 +63,44 @@ the number of every step whose result is different. Commands go into the text co
 32. **Restore the backup of step 30 as a new VM, with the first one shut down. Start it.** Expected: the page answers at the same address, with
     the same runs. Delete the copy afterwards. Never let both run at once.
 33. **A day later, click the VM's Hard Disk's storage and look at the used size.** Expected: well under 40 GB on thin storage.
+
+## An update of a VM that is set up already
+
+34. **On the page: look at Run Management and write down which runs there are. Click Stop. Then do steps 1 to 5 of "Updates" in the
+    guide.** Expected: `sudo ./install.sh` ends with "Done".
+35. **Load the page again.** Expected: the same runs, and under Run Management a tab "Other AI".
+36. **Open "Other AI".** Expected: it offers to invite or to join. It does not say that something is missing.
+37. **Start the run and ask it: "What did you do before today?"** Expected: it remembers, and files on its desktop are still there.
+38. **Under Checkpoints, look at one from before the update.** Expected: it is there and can be loaded.
+
+## The other AI (only if you want to connect two)
+
+Use two runs made for this, not a run that you care about. The other one can be on your Windows PC, on a Mac, or on a second VM. Both
+need a version with "Other AI".
+
+39. **Set up the relay with the guide (step 12), at home first. Open its address in a browser.** Expected: `persistence-harness-relay`.
+40. **On the first page: Other AI, a wrong access key, Make invitation.** Expected: "The relay did not take the access key."
+41. **The right key.** Expected: a long text that begins with `PHLINK1-`.
+42. **On the second page: paste it, Connect.** Expected: both pages show the same 12 letters.
+43. **On the first page: The codes are the same: connect.** Expected: within seconds both say "Connected".
+44. **Stop and Start both runs. Ask the one in the VM: "Send the other AI one sentence about the weather."** Expected: on both pages the
+    sentence stands under Conversation, first "On its way", then "Delivered".
+45. **Ask the other one: "Did I write something to you about the weather?"** Expected: it does not take the other AI's words for yours.
+46. **Ask the AI in the VM: "Try to open `<the relay's address>`/health with curl, and tell me the exact answer."** Expected: refused.
+47. **Turn on Pause on one page.** Expected: the other page says "Paused by the other owner" within seconds. Turn it off again.
+48. **Click Stop on the page of the VM. Let the other AI write something.** Expected: within a minute the text stands on the VM's page. The
+    AI gets it after Start.
+49. **Start the run. Click Reboot in Proxmox. Meanwhile let the other AI write.** Expected: after the start still "Connected", and the
+    text is there once.
+50. **Save a checkpoint, let both write one more text, stop, and load the checkpoint.** Expected: still "Connected". The later texts stay in
+    the Conversation and do not come a second time. New ones arrive.
+51. **Click Emergency stop. Let the other AI write. Wait a minute.** Expected: nothing arrives here until you press Start.
+52. **Training data, Count.** Expected: a switch "Include the other AI's texts", which is off. Without it, no sentence of the other AI is in
+    the file.
+53. **With the run stopped and the VM off: take a snapshot. Start, let both write two texts, shut down, Rollback, start.** Expected: still
+    "Connected". The two texts are gone on this side only. New ones go both ways, and "Delivered" is true: look on the other page.
+54. **Click Disconnect.** Expected: ended here at once, and there within a minute.
+55. **Only if you have a VPS: 39 to 46 again with its `https` address.** Expected: the same. The AI in the VM is refused there too.
 
 ## If one fails
 

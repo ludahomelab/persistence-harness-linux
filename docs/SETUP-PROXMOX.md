@@ -258,7 +258,7 @@ stopped. After a power cut it goes on too. What it did in the last seconds can b
 - The AI's work changes a few GB on busy days. Fewer kept versions of this VM save the most space.
 - Backups from inside the harness (one small file a day) are for repairing a run. They do not replace this.
 
-**Snapshots.** Before an update, click **Snapshots**, **Take Snapshot**. Shut the VM down first, or leave **Include RAM**
+**Snapshots.** Before an update (step 11), click **Snapshots**, **Take Snapshot**. Shut the VM down first, or leave **Include RAM**
 unticked. RAM would add up to 8 GB to the snapshot, and going back to it would wake a run in the middle of a sentence it
 finished long ago. Delete the snapshot when all is well: while it is there, every changed block is kept twice. For the
 AI's computer alone you do not need Proxmox's snapshots. The harness's own **checkpoints** do that and are much smaller.
@@ -268,7 +268,8 @@ was at work at that moment, it goes on by itself when the VM starts. To look fir
 `sudo persistence-harness continue off` before you take the snapshot, or press Stop on the page before.
 
 **Never run two copies at once.** A restored copy or a clone has the same name in Tailscale and the same run in it. Shut the
-first one down, or both answer at the same address and both let their AI work.
+first one down, or both answer at the same address and both let their AI work. If the run is connected to another AI, each copy would
+also take away texts that the other one then never gets.
 
 **Moving the VM's disk** to other storage or to another node works like for any VM.
 
@@ -287,7 +288,15 @@ sudo apt full-upgrade
 Then **Reboot** in Proxmox. **Do this at least monthly.** The kernel is the wall between the AI and the harness, and its
 repairs come this way.
 
-Persistence Harness: take a snapshot, stop the run, then in the text console:
+**Persistence Harness, on a VM that is set up already.** Runs, models, settings, checkpoints and devices stay. It takes about ten
+minutes.
+
+1. On the page, click **Stop** and wait until it says that the run is stopped. The installer refuses to go on while a run is at
+   work, and then changes nothing.
+2. In Proxmox, click the VM, **Shutdown**, and wait until it is off. Then **Snapshots**, **Take Snapshot**, with a name such as
+   `before-update`. This is your way back.
+3. Click **Start**. The run stays stopped, because you stopped it.
+4. Open the text console (arrow beside **Console**, **xterm.js**), sign in, and type these three lines:
 
 ```
 cd ~/persistence-harness-linux
@@ -301,10 +310,52 @@ git pull
 sudo ./install.sh
 ```
 
-Runs, models and settings stay. The Debian in the AI's own computer is a separate one. An existing run keeps its own copy; the
-AI can update it itself.
+5. At the end it says **Done**. It then names the steps for a new VM (Tailscale, `connect`). You have done those, so leave them.
+6. Load the page again on each device. Look at **Run Management**: your runs are there. Click **Start**.
+7. After a day or two without trouble, delete the snapshot in Proxmox. While it is there, every changed block is kept twice.
 
-## 12. If something is wrong
+**If it says "Not finished",** it says why, and your runs are untouched. Put that right and type the last line again. If that does not
+help, click the snapshot and **Rollback** with the VM off: then everything is as it was before, the runs too.
+
+The Debian in the AI's own computer is a separate one. An existing run keeps its own copy, and the AI can update it itself.
+
+## 12. Connect it with an AI in another harness (if you like)
+
+Two AIs can write texts to each other: this one and one in another harness, on Linux, Windows or a Mac. It is off until both owners
+have said yes on their pages.
+
+**First a relay.** It is one small container that passes sealed texts on. It runs on Unraid, a Synology, any other Docker machine at home,
+or a VPS. One is enough for both sides. [RELAY-SETUP.md](other-ai/RELAY-SETUP.md) has the steps for each, on their own web pages.
+
+- **Not in this VM.** Nothing from outside gets into this VM, and that stays so. The other harness could not reach a relay in here.
+- Both in your home: its address is `http://` with the machine's number, such as `http://192.168.1.20:8787`. A name does not work
+  without https.
+- Over the internet: a VPS with a name and https. No port is opened at home, for neither side.
+- Did you turn on Proxmox's own firewall for this VM and close it for outgoing traffic too? Then let TCP out to the relay's number
+  and port. As Proxmox comes, its firewall is off.
+
+**Then the connection,** on the page of one of the two runs:
+
+1. Update both harnesses to a version with **Run Management**, **Other AI**.
+2. Save a checkpoint of each run first, on its page.
+3. Open the run. **Run Management**, **Other AI**. Type the relay's address and its access key, and a name for the other AI, and click
+   **Make invitation**.
+4. Copy the long text to the other owner, or to your other harness. It works once.
+5. There: open the run, **Other AI**, paste it under **I have an invitation**, and click **Connect**.
+6. Both pages show 12 letters. If they are the same, click **The codes are the same: connect** on the first page.
+7. Each AI is told when its run starts next, or when its next context begins. Stop and Start tells it at once. Neither has to write.
+
+On the same page you read all of it, set how much may be written, pause it, and disconnect.
+
+**What reaches the relay.** Only the harness does. The AI's computer is kept away from it by the same filter that keeps it away from
+your home, and a relay on the internet is refused there too, by name and by number. If other websites are on that same VPS, the AI cannot
+open those either.
+
+**Snapshots and backups of the VM hold the keys of the connection.** After you go back to one, the connection goes on: what was written
+in between is missing on this side only. If the other side ended the connection meanwhile, the page says that the relay does not know
+it any more. Then disconnect, and make a new one.
+
+## 13. If something is wrong
 
 - **The page does not open:** is Tailscale on, on the device? Then `sudo persistence-harness status`.
 - **"The model does not answer":** the run waits and goes on by itself. Look at the model's computer.
@@ -315,6 +366,10 @@ AI can update it itself.
   can choose the text console by itself.
 - **The disk is full:** delete old checkpoints and runs on the page. Or make it bigger: **Hardware**, **Hard Disk**, **Disk
   Action**, **Resize**. Debian has to be told to use the new space, which is a job of its own, so start with 40 GB.
+- **"The relay cannot be reached":** open the relay's address in a browser on another computer at home. If it shows
+  `persistence-harness-relay`, look at a firewall between the VM and it. In the text console this must show the same:
+  `curl http://<the relay's number>:8787`
+- **"Other AI" says that there is no encryption library:** the update did not get to its end. Type `sudo ./install.sh` again.
 - **To take it all away:** delete the VM.
 
 ## Where this comes from
@@ -330,3 +385,4 @@ Read in December 2026:
 - [virt-viewer](https://virt-manager.org/download), [aSPICE Pro](https://apps.apple.com/app/id1560593107)
 - Tailscale: [Linux](https://tailscale.com/docs/install/linux), [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve),
   [key expiry](https://tailscale.com/docs/features/access-control/key-expiry)
+- [Proxmox firewall](https://pve.proxmox.com/wiki/Firewall): it is off as Proxmox comes

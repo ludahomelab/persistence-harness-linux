@@ -92,6 +92,23 @@ than all of that, two VMs are better.
 - **Remote access is Tailscale only**, the harness's existing way. Opening a port at home, even with a
   password, would be a second way with its own mistakes.
 
+## The connection to an AI in another harness
+
+- **Link was merged, not rebuilt.** The same files as on Windows, so both sides stay able to speak with each other, and a repair on one side is
+  a repair on the other. What is different here is in the Linux files.
+- **The AI's computer is refused every relay, also one on the internet.** For one at home the walls were there already. A relay on a VPS is a
+  public address, which the filter let through. Now the filter looks into the store of the connections before each request and refuses the
+  relay by its name and by every address of that name. It reads the store itself, so nobody can forget to tell it.
+- **The whole address is refused, not only the relay's port.** With a name and https all sites of a web server share one port, so the
+  relay's port alone cannot be told apart. The price: other websites on that same VPS are closed to the AI too.
+- **If the store cannot be read, the AI's internet is off,** as for every other question that the filter cannot answer. The reason is in the
+  list of refused requests.
+- **The numbers of messages follow the clock.** A VM gets snapshots and restores, more than a PC does. After one the harness has forgotten which
+  numbers it used, and the other side refuses a number that it saw. A number that is never below the time in milliseconds cannot come
+  twice. The other side needs no change for it, so this also works with the Windows version as it is.
+- **The relay does not belong in this VM.** Nothing from outside comes into the VM, only Tailscale. A relay here would need an open port.
+- **After an update the page comes back even if the update broke off,** and new Python packages are loaded before the program is replaced.
+
 ## Left out
 
 Night mode (asked for), models that run in the VM itself (the model runs elsewhere), dictation (it is a
@@ -103,5 +120,11 @@ machine; a cloud model with a key works), looking for updates (it would offer th
 - **A real Debian 13 VM on GitHub's test machines**, made with Debian's own installer, with the same
   screen card (qxl), serial port and disk controller that Proxmox gives. They have KVM. My own work place
   has not, and there is no Proxmox to test on.
+- **An update is tried from the last version before,** with a run, a checkpoint and a file in the AI's computer, because somebody may
+  have set up that version.
+- **The relays of the tests are the ones of the guide:** the two files of `relay/` in containers beside the VM, the one with https with a
+  certificate that the test vouches for.
+- **Windows and Linux meet on one Windows PC of GitHub's.** The VM runs beside the Windows program, in Windows' own Linux part. Two PCs of
+  GitHub's cannot reach each other, and a relay on the open internet only for a test was not wanted.
 - **A made-up model server** that speaks the same language as the real ones, outside the
   VM, so that "the model is in the network" is tested too.

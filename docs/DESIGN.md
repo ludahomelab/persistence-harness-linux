@@ -102,6 +102,21 @@ still not leave.
 
 Only `ph-app` may reach the home network, because the model is there.
 
+## The connection to an AI in another harness
+
+    the AI's box ── link_send, link_read ──> the harness (ph-app) ──> the relay <── the other harness
+         └── its own way to the web ──> the web filter ── refuses every relay
+
+The AI only has two tools. The harness seals what it writes (libsodium, through PyNaCl) and carries it to the relay, which is a container
+elsewhere: at home by a private number, or on the internet with https. It is the harness of the Windows version with the same files;
+[other-ai/DESIGN.md](other-ai/DESIGN.md) says how the connection works.
+
+- The keys and all texts are in `/var/lib/persistence-harness/data/storage/peer`, outside every run. Only the harness's account may open it. The
+  keys are sealed with that account's own key file, which is weaker than Windows' protected storage: root of the VM can read both.
+- While a run is stopped, the program behind the page fetches what comes. An emergency stop holds that too.
+- A checkpoint of a run does not set the connection back. A snapshot of the whole VM does, and the connection is made for that.
+- The web filter reads the same store before each request of the AI, and refuses the relays in it by name and by address.
+
 ## Start, stop, restart
 
 - `persistence-harness start | stop | emergency-stop | status` on the console, and the same buttons on

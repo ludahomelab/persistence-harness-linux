@@ -43,7 +43,7 @@ jobs:
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage1.py'
       - name: The tests that need no VM, on Debian's own Python
         id: units
-        timeout-minutes: 5
+        timeout-minutes: 10
         if: ${{ !cancelled() && matrix.part == 'box' }}
         run: python3 tests/linux_vm/vm.py run 'cd /root/source && PYTHONDONTWRITEBYTECODE=1 /opt/persistence-harness-python/bin/python -W ignore tests/linux_vm/units.py'
       - name: A made-up model server, outside the VM
