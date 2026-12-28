@@ -1,0 +1,38 @@
+# The AI's computer: a whole Debian of its own in a box. Its accounts are not those of the VM (its
+# root is account 720896000 out here), it has no network but its own loopback, no device of the VM,
+# and no more memory and processors than the run was given (linux/rootd.py sets them at each start).
+[Unit]
+Description=Persistence Harness: the AI's computer
+BindsTo=ph-root.service
+After=ph-root.service ph-screen.service
+Requires=ph-screen.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/bin/systemd-nspawn --quiet --keep-unit --register=no --settings=no --boot \
+    --directory=/run/persistence-harness-box/root --machine=ai-computer \
+    --private-users=720896000:65536 --private-users-ownership=map \
+    --private-network --resolv-conf=off --timezone=off --link-journal=no \
+    --drop-capability=CAP_NET_ADMIN,CAP_NET_RAW,CAP_MKNOD,CAP_AUDIT_CONTROL,CAP_AUDIT_WRITE,CAP_SYS_PACCT,CAP_SYS_TTY_CONFIG,CAP_LINUX_IMMUTABLE,CAP_IPC_OWNER \
+    --system-call-filter="~@keyring ~bpf ~perf_event_open ~io_uring_setup ~io_uring_enter ~io_uring_register ~userfaultfd ~kexec_load ~open_by_handle_at" \
+    --bind=/run/persistence-harness/door:/run/harness/door \
+    --bind-ro=/tmp/.X11-unix:/run/harness/x11
+KillMode=mixed
+TimeoutStartSec=60
+TimeoutStopSec=120
+SuccessExitStatus=133
+Restart=no
+Slice=persistence.slice
+Delegate=yes
+StandardOutput=null
+StandardError=journal
+DevicePolicy=closed
+DeviceAllow=char-pts rwm
+IPAddressDeny=any
+TasksMax=8192
+CPUWeight=50
+IOWeight=50
+OOMScoreAdjust=600
+LimitCORE=0
+LimitMEMLOCK=64M

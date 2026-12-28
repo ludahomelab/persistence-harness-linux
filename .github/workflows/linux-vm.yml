@@ -1,0 +1,72 @@
+name: Linux VM
+
+# Installs and tries the Linux version in a real Debian 13 virtual machine that is put together the
+# way Proxmox does it (tests/linux_vm/vm.py). It needs nothing secret and uses no paid service.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [probe, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-vm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      VM_WORK: /mnt/vm
+      ISO: debian-13.8.0-amd64-netinst.iso
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          sudo mkdir -p "$VM_WORK" && sudo chown "$USER" "$VM_WORK"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio
+          sudo chmod 666 /dev/kvm
+      - id: base
+        uses: actions/cache@v5
+        with:
+          path: |
+            /mnt/vm/base.qcow2
+            /mnt/vm/key
+            /mnt/vm/key.pub
+          key: base-${{ hashFiles('tests/linux_vm/base.cfg') }}-1
+      - name: Install Debian 13 from its own installer
+        if: steps.base.outputs.cache-hit != 'true'
+        run: |
+          cd "$VM_WORK"
+          curl -fsSLO "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/$ISO"
+          curl -fsSL https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA512SUMS | grep " $ISO\$" | sha512sum -c -
+          python3 "$GITHUB_WORKSPACE/tests/linux_vm/vm.py" base "$ISO" || { tail -50 install.log; exit 1; }
+          rm "$ISO"; ls -la
+      - name: Start it
+        run: python3 tests/linux_vm/vm.py boot
+      - name: Install Persistence Harness
+        run: |
+          git archive --format=tar.gz -o /tmp/source.tgz HEAD
+          python3 tests/linux_vm/vm.py put /tmp/source.tgz /root/
+          python3 tests/linux_vm/vm.py run 'mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz && cd /root/source && time ./install.sh'
+      - name: Stage 1
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage1.py'
+      - name: What it looked like
+        if: always()
+        run: |
+          mkdir -p out
+          python3 tests/linux_vm/vm.py shot out/outside.png || true
+          python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager > /root/journal.txt; mkdir -p /root/stage1; cp /root/journal.txt /var/lib/persistence-screen/xorg.log /var/lib/persistence-harness/machine/logs/*.log /root/stage1/ 2>/dev/null; true' || true
+          python3 tests/linux_vm/vm.py get /root/stage1 out/ || true
+          cp /mnt/vm/serial.log out/ || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: vm
+          path: out

@@ -1,0 +1,32 @@
+# The harness's side of the AI's computer: its supervisor, the program that holds the box, the web
+# filter (vm/egress_proxy.py) and its tunnel. They are the AI's only way out, so this whole group may
+# reach the internet and nothing of the home network: the filter says so in its own rules, and here
+# the kernel says so once more. The installer adds the name server (wall.conf beside this file).
+[Unit]
+Description=Persistence Harness: the machine's side of the harness
+BindsTo=ph-root.service
+After=ph-root.service network-online.target
+
+[Service]
+User=persistence
+Group=persistence
+ExecStart=/usr/bin/python3 -I /opt/persistence-harness/linux/launch.py
+KillMode=mixed
+TimeoutStopSec=60
+Restart=no
+Slice=persistence.slice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/persistence-harness
+ProtectHome=yes
+PrivateTmp=no
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+IPAddressAllow=localhost
+IPAddressDeny=0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3 fc00::/7 fe80::/10 ff00::/8 64:ff9b::/96
+CPUWeight=200
+OOMScoreAdjust=-200

@@ -1,0 +1,24 @@
+# The one small program with root rights. It starts, stops and freezes the AI's box when the harness
+# asks (linux/rootd.py). Everything that belongs to it ends with it.
+[Unit]
+Description=Persistence Harness: the few things that need root
+After=local-fs.target systemd-modules-load.service
+
+[Service]
+Type=notify
+ExecStartPre=/usr/bin/python3 -I /opt/persistence-harness/linux/programs.py
+ExecStart=/usr/bin/python3 -I /opt/persistence-harness/linux/rootd.py
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=180
+OOMScoreAdjust=-800
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

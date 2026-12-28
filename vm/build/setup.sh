@@ -5,6 +5,9 @@
 # input helper, no shared folders).
 set -eux
 F=/root/vmfiles
+# The Linux version (linux/build_box.py) sets this up as a box inside one VM: BOX=1. That one has no
+# network card, no screen hardware and no boot loader of its own.
+BOX=${BOX:-}
 
 # ---- his account ----------------------------------------------------------------
 # No password at all: he is logged in on the screen automatically, and the harness
@@ -68,7 +71,7 @@ mkdir -p /run/sshd && sshd -t      # sshd checks for this folder; the chroot lac
 sh "$F/add_harness_account.sh" "$(head -n 1 "$F/harness_account_key.pub" | tr -d '\r')"
 
 # ---- network: fixed address, no DHCP client ---------------------------------------
-cat > /etc/network/interfaces <<'EOF'
+[ -n "$BOX" ] || cat > /etc/network/interfaces <<'EOF'
 auto lo
 iface lo inet loopback
 
@@ -128,6 +131,7 @@ for p in avahi-daemon cups-daemon cups-browsed exim4-daemon-light exim4-base rpc
 done
 
 # ---- desktop: logged in on boot, fixed 1280x800, never blanks -----------------------
+if [ -z "$BOX" ]; then
 groupadd -rf autologin
 usermod -aG autologin user
 mkdir -p /etc/lightdm/lightdm.conf.d
@@ -148,6 +152,7 @@ xset s off -dpms s noblank
 exit 0
 EOF
 chmod 755 /usr/local/sbin/vm-display-setup
+fi
 mkdir -p /etc/X11/xorg.conf.d
 cat > /etc/X11/xorg.conf.d/10-noblank.conf <<'EOF'
 Section "ServerFlags"
@@ -174,10 +179,12 @@ mkdir -p /home/user/Desktop /home/user/Documents /home/user/Downloads
 chown -R user:user /home/user
 
 # ---- boot quickly -----------------------------------------------------------------
+if [ -z "$BOX" ]; then
 sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' /etc/default/grub
 # The installer ran on a serial console and copies that setting over; the machine
 # itself has no serial port, so boot messages and GRUB stay on the screen.
 sed -i -e 's/ *console=ttyS0[^ "]*//g' -e '/^GRUB_TERMINAL/d' -e '/^GRUB_SERIAL_COMMAND/d' /etc/default/grub
 update-grub
+fi
 
 echo setup-done

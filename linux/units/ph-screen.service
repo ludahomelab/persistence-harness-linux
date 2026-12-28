@@ -1,0 +1,34 @@
+# The VM's screen while the AI's computer is on: Xorg without root, on the display that Proxmox shows
+# (SPICE or noVNC). When it ends, the text console comes back.
+[Unit]
+Description=Persistence Harness: the screen
+After=systemd-user-sessions.service systemd-logind.service
+Conflicts=display-manager.service
+StopWhenUnneeded=yes
+
+[Service]
+User=persistence-screen
+PAMName=login
+SupplementaryGroups=video input tty
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+Environment=XDG_SEAT=seat0 XDG_VTNR=7 XDG_SESSION_TYPE=x11 XDG_SESSION_CLASS=greeter
+ExecStart=/usr/lib/xorg/Xorg :0 vt7 -keeptty -novtswitch -nolisten tcp -noreset \
+    -auth /run/persistence-harness-screen/auth -config /etc/persistence-harness/xorg.conf \
+    -logfile /var/lib/persistence-screen/xorg.log
+ExecStartPost=/bin/sh -c 'for n in $(seq 100); do [ -S /tmp/.X11-unix/X0 ] && exit 0; sleep 0.1; done; exit 1'
+Restart=no
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/persistence-screen /tmp
+ProtectHome=yes
+InaccessiblePaths=-/var/lib/persistence-harness -/run/persistence-harness -/opt/persistence-harness
+MemoryMax=1G
