@@ -302,7 +302,7 @@ def home() -> None:
     # ---- training data
     for peers in (False, True):
         page.post("/api/training/make", {"first": None, "last": None, "every_model": True, "messages": False, "peer": peers})
-        made = until(lambda: (n := page.get("/api/training")[1]["made"]) if n["state"] in ("ready", "failed") else None, 90) or {}
+        made = until(lambda: n if (n := page.get("/api/training")[1]["made"])["state"] in ("ready", "failed") else None, 90) or {}
         file = Path(f"/var/lib/persistence-harness/training-{peers}.zip")
         page.save(f"/api/training/download?number={made.get('number')}", str(file))
         with zipfile.ZipFile(file) as held:
