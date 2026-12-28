@@ -45,7 +45,7 @@ def memory() -> dict:
 def drives() -> list[dict]:
     from . import paths
 
-    use = shutil.disk_usage(paths.STATE if paths.STATE.exists() else "/")
+    use = shutil.disk_usage(paths.HOME if paths.HOME.exists() else "/")
     return [{"drive": "/", "fixed": True, "filesystem": "ext4",
              "total_gb": round(use.total / GB, 1), "free_gb": round(use.free / GB, 1)}]  # fmt: skip
 

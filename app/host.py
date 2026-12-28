@@ -295,6 +295,8 @@ class Host:
             ("POST", "/host/sign-out"): self._sign_out,
             ("POST", "/host/update"): self.updates.told,
         }
+        if LINUX:  # (`sudo persistence-harness connect`, in the VM's own console)
+            native["POST", "/host/owner"] = self._for_console
         order = [last] if last in self.ports else []
         until = time.monotonic() + (SAME_PORT_SECONDS if order else 0)
         while True:
@@ -351,6 +353,15 @@ class Host:
         self.front.also_in_setup = notices.ROUTES | updates.ROUTES | {own.QUIT, NOW}
         self._entry, self._devices = entry, devices
         return devices, entry
+
+    def _for_console(self, body: dict):
+        """Remote access and the devices, for the owner at the VM's console: there is no window
+        there that could show the page. What the page may ask, and nothing more."""
+        path, method = body.get("path"), body.get("method", "GET")
+        if path not in remote.ROUTES | DEVICE_ROUTES:
+            return {"status": 404, "said": {"error": "there is nothing here"}}, None
+        status, said = self.front.hosted[path](method, path, body.get("body"), None)
+        return {"status": int(status), "said": said}, None
 
     def _own(self) -> own.Own:
         unknown = partial(getattr, self.application, "unknown", ())

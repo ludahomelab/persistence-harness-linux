@@ -1,0 +1,293 @@
+"""The owner's command in the VM's console: sudo persistence-harness <what>.
+
+Everything that a page can do is done on the page. This is for what has no page yet (letting the
+first device in), and for when the page is not reachable. It runs as root for the services, and as
+the harness's own account for all else. Standard library only, so that it also works when the
+harness does not."""
+
+import argparse
+import http.client
+import json
+import os
+import pwd
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from linux import paths  # noqa: E402
+
+PYTHON = paths.VENV / "bin" / "python"
+HOST = paths.DATA / "host" / "host.json"
+SETTINGS = paths.DATA / "settings.json"
+SETUP = "https://tailscale.com/docs/install/debian"
+TAILSCALE = {
+    "not_installed": f"Tailscale is not installed in this VM yet. Tailscale's own steps for Debian: {SETUP}",
+    "signed_out": "Tailscale is not signed in yet. Type:  sudo tailscale up",
+    "off": "Tailscale is switched off. Type:  sudo tailscale up",
+    "starting": "Tailscale is still starting. Try again in a moment.",
+    "needs_approval": "Tailscale waits until this VM is approved on its website, on the page Machines.",
+    "too_old": "This Tailscale is too old. Type:  sudo apt update && sudo apt install tailscale",
+    "no_name": "The VM has no name in Tailscale. Switch on MagicDNS on Tailscale's website, on its page DNS.",
+}
+REFUSED = "Tailscale did not let the harness set up its address. Type this once, then try again:"
+CONSENT = "Tailscale needs your agreement once. Open this page on any computer and agree there:"
+
+
+class Trouble(Exception):
+    """The words are for the owner."""
+
+
+def say(words: str = "") -> None:
+    print(words, flush=True)
+
+
+def who():
+    return pwd.getpwnam(paths.HARNESS)
+
+
+def _as_the_harness() -> None:
+    account = who()
+    os.setgroups([account.pw_gid])
+    os.setresgid(account.pw_gid, account.pw_gid, account.pw_gid)
+    os.setresuid(account.pw_uid, account.pw_uid, account.pw_uid)
+    os.environ.update(HOME=account.pw_dir, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+    os.umask(0o077)
+
+
+def harness(*words: str) -> int:
+    """One of the harness's own programs, as its account."""
+    return subprocess.call([str(PYTHON), "-B", "-m", *words], cwd=paths.CODE, preexec_fn=_as_the_harness)
+
+
+def systemctl(*words: str) -> str:
+    done = subprocess.run(["systemctl", *words], capture_output=True, text=True, check=False)
+    return done.stdout.strip() or done.stderr.strip()
+
+
+# ---- the page's program --------------------------------------------------------------------------
+
+
+def _facts() -> dict:
+    try:
+        return json.loads(HOST.read_text("utf-8"))
+    except (OSError, ValueError):
+        raise Trouble("The page's program is not running. Type:  sudo persistence-harness restart") from None
+
+
+def page(method: str, path: str, body: dict | None = None, seconds: float = 90):
+    """A request with the owner's key. The program answers only its own account, so it is asked by a
+    process of that account."""
+    facts = _facts()
+    reader, writer = os.pipe()
+    child = os.fork()
+    if child == 0:
+        code = 1
+        try:
+            os.close(reader)
+            _as_the_harness()
+            line = http.client.HTTPConnection("127.0.0.1", int(facts["address"].rpartition(":")[2]), timeout=seconds)
+            data = None if body is None else json.dumps(body)
+            line.request(method, path, body=data, headers={"X-Host-Key": facts["key"], "Content-Type": "application/json"})
+            with os.fdopen(writer, "wb") as out:
+                out.write(line.getresponse().read())
+            code = 0
+        finally:
+            os._exit(code)
+    os.close(writer)
+    with os.fdopen(reader, "rb") as given:
+        text = given.read()
+    if os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]):
+        raise Trouble("The page's program does not answer. Type:  sudo persistence-harness restart")
+    return json.loads(text)
+
+
+def owner(path: str, method: str = "GET", body: dict | None = None) -> dict:
+    said = page("POST", "/host/owner", {"path": path, "method": method, "body": body or {}})
+    if "said" not in said or said["status"] >= 400:
+        raise Trouble(str(said.get("said", said).get("error", "That did not work.")))
+    return said["said"]
+
+
+# ---- what can be asked ---------------------------------------------------------------------------
+
+
+def status(_given) -> int:
+    units = ((paths.ROOT_UNIT, "The helper with root rights"), (paths.APP_UNIT, "The page and the runs"))
+    for unit, name in units:
+        say(f"{name}: {systemctl('is-active', unit)}")
+    say(f"The AI's computer: {'on' if systemctl('is-active', paths.BOX_UNIT) == 'active' else 'off'}")
+    now = page("GET", "/host/state")
+    say(f"The run: {now.get('run') or 'none is open'} ({now.get('line') or 'idle'})")
+    remote = owner("/api/remote")
+    say(f"The address for your other computers: {remote['address'] if remote['state'] == 'on' else 'not switched on'}")
+    return 0
+
+
+def _switched_on() -> str:
+    """The address, once it is switched on in Tailscale. Trouble says what is in the way."""
+    now, shown = owner("/api/remote"), ""
+    if now["state"] == "ready":
+        if not now["address"]:
+            raise Trouble("Tailscale gives no free address on this VM.")
+        say(f"Switching on {now['address']} ...")
+        now = owner("/api/remote/on", "POST", {"address": now["address"]})
+    until = time.monotonic() + 660
+    while now["state"] == "busy" and time.monotonic() < until:
+        if now["link"] and now["link"] != shown:
+            shown = now["link"]
+            say(f"{CONSENT}\n    {shown}\nThis goes on by itself afterwards.")
+        time.sleep(1.5)
+        now = owner("/api/remote")
+    problem = now.get("problem") or {}
+    if problem.get("kind") == "refused":
+        raise Trouble(f"{REFUSED}\n    sudo tailscale set --operator={paths.HARNESS}")
+    if problem.get("kind") == "consent":
+        raise Trouble(f"{CONSENT}\n    {problem.get('link', '')}\nThen type the same command again.")
+    if now["state"] != "on":
+        raise Trouble(TAILSCALE.get(now["state"], f"Tailscale: {now['state']} {problem.get('kind', '')}".strip()))
+    if problem:
+        raise Trouble(f"Remote access is on, but not in order: {problem.get('kind')}.")
+    return now["address"]
+
+
+def connect(given) -> int:
+    """The address for the other computers, and a code that lets the next one in."""
+    if Path("/usr/bin/tailscale").exists():  # (it may change its own address there, and nothing else of the VM)
+        subprocess.run(["/usr/bin/tailscale", "set", f"--operator={paths.HARNESS}"], capture_output=True, check=False)
+    address = _switched_on()
+    offer = owner("/api/devices/add", "POST")["offer"]
+    code = offer["code"]
+    say()
+    say(f"On your other computer, open:   {address}")
+    say(f"Type this code there:           {code[:4]}-{code[4:]}")
+    say(f"It works once, for {offer['seconds'] // 60} minutes. Whoever gives it has full control of the harness.")
+    if given.wait:
+        until = time.monotonic() + offer["seconds"]
+        while time.monotonic() < until:
+            time.sleep(2)
+            if name := owner("/api/devices")["added"]:
+                say(f'"{name}" was let in.')
+                return 0
+        say("Nobody gave the code. It has ended.")
+        return 1
+    return 0
+
+
+def _chosen() -> Path:
+    """The run whose page is open."""
+    done = subprocess.run([str(PYTHON), "-B", "-m", "linux.chosen"], cwd=paths.CODE, capture_output=True,
+                          text=True, preexec_fn=_as_the_harness, check=False)  # fmt: skip
+    if done.returncode or not done.stdout.strip():
+        raise Trouble(done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "No run is open. Make one on the page.")
+    return Path(done.stdout.strip())
+
+
+def start(_given) -> int:
+    life = _chosen()
+    # (apart from this console, and under the same service as one that the page starts)
+    log = paths.DATA / "host" / "console-start.log"
+    subprocess.check_call([
+        "systemd-run", "--quiet", "--collect", "--slice=persistence.slice", f"--uid={paths.HARNESS}",
+        f"--gid={paths.HARNESS}", f"--working-directory={paths.CODE}", "--property=UMask=0077",
+        "--property=KillMode=process", f"--property=StandardOutput=truncate:{log}", "--property=StandardError=inherit",
+        "--setenv=PYTHONUTF8=1", "--setenv=PYTHONDONTWRITEBYTECODE=1", str(PYTHON), "-B", "-m", "linux.start",
+        "--life", str(life),
+    ])  # fmt: skip
+    say("The run is starting. The page shows how it goes on.")
+    return 0
+
+
+def stop(_given) -> int:
+    say("Asking the run to stop, and its computer to shut down ...")
+    if not page("POST", "/host/stop-run", {}).get("accepted"):
+        raise Trouble("Not every run could be asked. Type:  sudo persistence-harness emergency-stop")
+    until = time.monotonic() + 260
+    while time.monotonic() < until:
+        if not page("GET", "/host/state").get("working"):
+            say("Nothing works any more.")
+            return 0
+        time.sleep(3)
+    raise Trouble("It has not ended yet. Look at the page, or type:  sudo persistence-harness emergency-stop")
+
+
+def emergency(_given) -> int:
+    code = harness("harness.power", "emergency") if PYTHON.exists() else 1
+    if code == 0:
+        return 0
+    say("The first way did not prove that everything is stopped. Now the second way:")
+    return subprocess.call(["/usr/bin/python3", "-I", str(paths.CODE / "linux" / "emergency.py")])
+
+
+def go_on(given) -> int:
+    """Whether a run goes on by itself after the VM was started again."""
+    try:
+        said = json.loads(SETTINGS.read_text("utf-8"))
+    except (OSError, ValueError):
+        said = {}
+    said["continue_after_restart"] = given.to == "on"
+    text = json.dumps(said, indent=1)
+    subprocess.run([sys.executable, "-I", "-c", "import pathlib,sys; pathlib.Path(sys.argv[1]).write_text(sys.stdin.read())",
+                    str(SETTINGS)], input=text, text=True, preexec_fn=_as_the_harness, check=True)  # fmt: skip
+    say("A run that was working goes on by itself after the VM was started again." if given.to == "on"
+        else "After a new start of the VM, a run waits for you to start it.")  # fmt: skip
+    return 0
+
+
+def autostart(given) -> int:
+    systemctl("enable" if given.to == "on" else "disable", paths.APP_UNIT)
+    say(f"The page starts with the VM: {systemctl('is-enabled', paths.APP_UNIT)}")
+    return 0
+
+
+def restart(_given) -> int:
+    say(systemctl("restart", paths.ROOT_UNIT) if systemctl("is-active", paths.ROOT_UNIT) != "active" else "")
+    if why := systemctl("restart", paths.APP_UNIT):
+        raise Trouble(why)
+    say("The page's program was started anew. A run that works was not touched.")
+    return 0
+
+
+def logs(_given) -> int:
+    units = [word for unit in (paths.APP_UNIT, paths.ROOT_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT, paths.SCREEN_UNIT)
+             for word in ("-u", unit)]  # fmt: skip
+    return subprocess.call(["journalctl", "--no-pager", "-n", "80", *units])
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="persistence-harness", description="Persistence Harness in this VM.")
+    asks = parser.add_subparsers(dest="ask", required=True, metavar="what")
+    told = (
+        ("status", status, "how everything stands"),
+        ("connect", connect, "the page's address, and a code for one more device"),
+        ("start", start, "start the run that is open"),
+        ("stop", stop, "stop the run gently, and shut its computer down"),
+        ("emergency-stop", emergency, "stop everything at once"),
+        ("continue", go_on, "on or off: go on by itself after the VM was started again"),
+        ("autostart", autostart, "on or off: the page's program starts with the VM"),
+        ("restart", restart, "start the page's program anew; a run goes on"),
+        ("logs", logs, "the last lines that the services wrote"),
+    )
+    for name, act, about in told:
+        one = asks.add_parser(name, help=about, description=about)
+        one.set_defaults(act=act)
+        if name in ("continue", "autostart"):
+            one.add_argument("to", choices=("on", "off"))
+        if name == "connect":
+            one.add_argument("--wait", action="store_true", help="wait until the device is in")
+    given = parser.parse_args(argv)
+    if os.geteuid() != 0:
+        print(f"Type it with sudo:  sudo persistence-harness {given.ask}", file=sys.stderr)
+        return 1
+    try:
+        return given.act(given)
+    except Trouble as trouble:
+        print(trouble, file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

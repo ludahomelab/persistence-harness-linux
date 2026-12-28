@@ -11,6 +11,7 @@ NO_ENGINE = (
     "In the Linux version no model runs in this VM. Start the model on another computer, then add "
     "that computer's address here as a server, or add a model from a cloud provider."
 )
+MODEL_ACTS = ("remove", "server")  # what of app/models.py makes sense here
 NO_SETUP = "There is no setup to open again here. Run the installer once more in the VM to repair it"
 WITH_THE_VM = (
     "It starts with the VM. To change that, open the VM's console and type: "
