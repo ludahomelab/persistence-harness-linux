@@ -26,9 +26,8 @@ class Dictation:
         pass
 
     def answer(self, method: str, _path: str, _body=None, _asker=None) -> tuple:
-        if method == "GET":
-            nothing = {"model": "", "language": "", "every_word": True, "models": [], "adding": None}
-            return HTTPStatus.OK, nothing | {"not_here": NO_DICTATION}
+        if method == "GET":  # (then the page shows no microphone and no page for it, ui/static/microphone.js)
+            return HTTPStatus.NOT_FOUND, {"error": NO_DICTATION}
         return HTTPStatus.CONFLICT, {"error": NO_DICTATION}
 
     def working(self) -> list[str]:

@@ -96,6 +96,11 @@ jobs:
         timeout-minutes: 8
         if: ${{ !cancelled() && matrix.part == 'run' && steps.run.outcome != 'skipped' }}
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/devices.py'
+      - name: The page in a real browser
+        id: look
+        timeout-minutes: 8
+        if: ${{ !cancelled() && matrix.part == 'run' && steps.run.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/look.py'
       - name: What a backup asks of the VM, while a run works
         id: backup
         timeout-minutes: 6

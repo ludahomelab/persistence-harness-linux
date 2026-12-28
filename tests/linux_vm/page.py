@@ -46,6 +46,11 @@ class Page:
         status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie})
         return status, json.loads(said or b"null")
 
+    def plain(self, path):
+        """For what the application answers, whichever run is shown."""
+        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie})
+        return status, json.loads(said or b"null")
+
     def post(self, path, body=None, seconds=300):
         headers = {"Cookie": self.cookie, "Origin": self.origin, "X-Window-Token": self.token,
                    "Content-Type": "application/json"}  # fmt: skip

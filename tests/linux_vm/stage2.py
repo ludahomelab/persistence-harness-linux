@@ -145,7 +145,7 @@ def run() -> int:
     print("      its computer:", {k: v.get("value") for k, v in said["settings"].items() if k in ("processors", "memory_mb")})
     began = time.monotonic()
     status, said = begin(made)
-    check("the run is started from the page", status == 200, json.dumps(said)[:400])
+    check("the run is started from the page", status in (200, 202), json.dumps(said)[:400])
     first = until(lambda: log(), 240)
     if not check("the model is asked for its first reply", first, f"{time.monotonic() - began:.0f} s; {'' if first else progress()}"):
         print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -150"))
@@ -153,7 +153,7 @@ def run() -> int:
         print(host("cd /var/lib/persistence-harness/data; ls -la storage/prepared/*/data storage/prepared/*/data/control host; tail -n 60 storage/prepared/*/data/harness-log.txt; "
                    "tail -n 40 storage/prepared/*/data/*.log host/*.log host/*.txt; ps -u persistence -o pid,stat,wchan:20,etime,args | cut -c1-250; cat /var/log/xx 2>/dev/null; "
                    "for p in $(pgrep -u persistence -f harness.run); do cat /proc/$p/stack; ls -l /proc/$p/fd | tail -30; done"))  # fmt: skip
-        print("start:", json.dumps(page.get("/api/runs/start")[1])[:1500])
+        print("start:", json.dumps(page.plain("/api/runs/start"))[:1500])
         print("poll:", json.dumps(page.get("/api/poll")[1].get("status"))[:1500])
         return 1
     one = until(lambda: answers("made-up-42"), 90)

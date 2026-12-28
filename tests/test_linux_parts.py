@@ -203,7 +203,7 @@ class GoingOn(unittest.TestCase):
 class NotHere(unittest.TestCase):
     def test_what_is_left_out_says_so(self):
         told = app_side.Dictation()
-        self.assertIn("not_here", told.answer("GET", "/api/dictation")[1])
+        self.assertEqual(int(told.answer("GET", "/api/dictation")[0]), 404)
         self.assertEqual(int(told.answer("POST", "/api/dictation/add", {})[0]), 409)
         product = app_side.allowed({"name": "x", "chatgpt_plan": True, "claude_code": True, "update_address": "y"})
         self.assertEqual((product["chatgpt_plan"], product["claude_code"], product["update_address"]), (False, False, ""))
