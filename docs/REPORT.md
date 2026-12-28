@@ -6,6 +6,9 @@
 no VM inside it. In a real Debian 13 VM with KVM, the harness saw the screen, used the mouse and the keyboard, ran the AI, and kept it away from
 itself, from the home network and from the model server. It was never tried on Proxmox, nor with a real model.
 
+**Its AI can write to an AI in another harness ("Link"), also to the Windows version.** The feature came from there with its whole history
+(`8384ff3`). A VM that was set up before can be updated, and keeps its runs.
+
 ## What was tested, and where
 
 There are four kinds of proof here, and they are not worth the same:
@@ -19,7 +22,7 @@ There are four kinds of proof here, and they are not worth the same:
 
 ### What passed in the real VM
 
-162 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
+@@N@@ checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
 
 | Part | What was shown |
 |---|---|
@@ -29,7 +32,7 @@ There are four kinds of proof here, and they are not worth the same:
 | **The model server goes away** | The run waited, and went on by itself when the server was back. |
 | **Its computer** | The AI installed a program with `apt` and restarted its computer, and its files were still there. A checkpoint was saved while it worked, and later the run and its computer went back to it. |
 | **Off and on** | A shutdown stops the run gently first, and took 5 seconds. After the start it goes on by itself. After a cut of the power too, with its files. A run that you stopped stays stopped. |
-| **An update** | The installer once more over an existing run (the same version again): the run was still there and went on. |
+| **An update** | The version from before Link (`9882947`) was installed, and made a run, a file in the AI's computer and a checkpoint. This version was installed over it. All of the run was there, it went on in the same computer, and the old checkpoint could be loaded. While a run was at work the installer refused, and changed nothing. |
 | **The walls** | 20 attempts by the administrator of the box, all refused: the serial port, the disk, the kernel's modules, settings, log, clock and firewall, a network card, a `/proc` of its own, new accounts, and more. No file, program or folder of the harness is visible from the box. |
 | **The network** | The AI reached debian.org. It did not reach the model server, the VM, the router or the VM's own services, neither through the filter nor around it. The filter's own service could not reach them either. |
 | **A greedy AI** | A program that took all memory was ended in the box. 9,000 programs started in a row did not hold up the VM. The harness went on. |
@@ -38,7 +41,27 @@ There are four kinds of proof here, and they are not worth the same:
 | **Your other computers** | With a made-up Tailscale: the code works once, a wrong one is refused, another account, the public internet and other websites are refused. Training data is made and downloaded from the laptop. |
 | **The page** | Opened in a real Firefox: every part of it that has words or settings of its own here, with no fault. |
 
-**As a unit:** 117 tests on Debian's own Python, among them the cloud path: over https with a made-up certificate, the key kept private, plain http to the
+### Link: what passed, and where
+
+**In the real VM,** with the two relays of this repository in containers beside it, one with plain http and a private number, one with https
+and a name. Its certificate was made up and trusted for the test. The other side was the same program's own parts, without a run:
+
+| Part | What was shown |
+|---|---|
+| **The page** | A wrong access key and a certificate that nobody vouches for are refused in words. Inviting and being invited, the same 12 letters on both sides, nothing open before the yes, an invitation that works once. Looked at in a real Firefox, before and while connected. |
+| **Both ways, through a run** | The AI writes with its tool, and the text arrives once. A text that comes ends its pause, and it reads it marked as somebody else's words. |
+| **The walls** | The harness reaches both relays. The AI's computer reaches neither, in five ways each: through its web filter, around it, by SOCKS, by a tunnel, and straight. For a relay on the internet a public website stood in: open to the AI before it was named as a relay, closed after that by name and by number, while other websites stayed open. |
+| **The keys** | Only the harness's account may open their folder, the access key does not stand there as it is, and no answer of the page holds one. |
+| **Pause, limits, end** | Known on both sides, and the AI is told. After Disconnect the keys are gone. |
+| **Stop, restart, power** | While the run is stopped the page fetches what comes. Still connected after a restart of the program and of the VM. What was sent while the VM was off came once. |
+| **Checkpoints** | After loading an older one: still connected, nothing came twice, new texts went both ways. |
+| **A snapshot of the whole VM put back** | Still connected, and all new texts really arrived. This failed before a repair, see below. |
+| **Emergency stop** | Nothing was fetched or sent while it was in force, and it came after the next start. |
+| **Training data** | Without the switch no word of the other AI is in the files, with it they are. |
+
+**With the Windows version:** WINDOWS_TEXT
+
+**As a unit:** @@U@@ tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
 internet refused, and a pause at the daily limit. Finding and approving lessons was tested this way only.
 
 **What it needs, as measured:** the VM's disk held 3.6 GB after the installation. While a run works, the harness takes about 2.3 GB of memory (its search model is
@@ -52,6 +75,9 @@ most of it), and the AI's idle desktop 0.25 GB. The installation took about 2 mi
 - A shutdown of the VM ended the run hard. Then, once it was gentle, it took four minutes, because two parts waited for each other.
 - Saving a checkpoint of a run at work ended the run (one line was missing).
 - One greedy program slowed the whole box for minutes.
+
+With Link, three faults in Link itself, which the Windows and Mac versions have too, and one gap in the walls around it.
+[FROM-WINDOWS.md](FROM-WINDOWS.md#for-windows-and-mac-what-was-found-in-link-here) lists each with its commit.
 
 ## What the AI loses against a VM of its own
 
@@ -89,9 +115,12 @@ Nothing was left for Claude Code to do, so it was not used.
 - **Proxmox itself:** making the VM, its web page, xterm.js, noVNC and SPICE through it, snapshots, going back, backups to your backup server, restoring.
 - **aSPICE on a Mac and virt-viewer on Windows.** The same SPICE screen was read by another SPICE program.
 - **The real Tailscale.** A made-up one stood in its place, so the address, its certificate and the sign-in were not seen.
+- **Link between two homes, over the internet, or with a real VPS** and a certificate from Let's Encrypt. And the pages of Unraid, Synology and
+  Portainer for the relay.
+- **Link with the Mac version.**
 - **A real model.** Not one on your network and not one in the cloud. No key was used and nothing was paid.
 - **Long runs.** The longest test run took minutes, not days.
 - **An attack on the kernel.** The walls were tried with the means that an administrator in the box has, not with known or unknown holes.
 - **Moving the VM** to another node while it runs.
 
-[CHECKLIST.md](CHECKLIST.md) goes through the first four on your own machine.
+[CHECKLIST.md](CHECKLIST.md) goes through most of these on your own machine.

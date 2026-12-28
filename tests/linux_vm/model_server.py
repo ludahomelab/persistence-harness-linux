@@ -44,7 +44,9 @@ class Mind:
 
     def note(self, body: dict, answer: dict) -> None:
         if body:
-            last = text_of(body["messages"][-1])[-4000:] if body.get("messages") else ""
+            new = body.get("messages", [])  # (all that came since the model's own last words)
+            at = max((k for k, message in enumerate(new) if message.get("role") == "assistant"), default=len(new) - 2)
+            last = "\n".join(map(text_of, new[at + 1:]))[-4000:]
             row = {"at": time.time(), "step": self.at, "tools": [t["function"]["name"] for t in body.get("tools", [])],
                    "tokens": count(body), "last": last, "picture": any(map(has_picture, body.get("messages", [])[-2:])),
                    "answer": answer}  # fmt: skip

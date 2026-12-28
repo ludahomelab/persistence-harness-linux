@@ -13,6 +13,7 @@ HOME_RELAY, NAME_RELAY, KEY, NAME_KEY and OTHER say where they are. Every line i
 
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -85,6 +86,23 @@ def arrives(text: str, there: bool = True, seconds: float = 90) -> bool:
         return len(rows) == 1 and known
 
     return bool(until(look, seconds, 1))
+
+
+def came(seconds: float = 120, after: int = 0):
+    """The model is told that a text of the other AI is there. `after`: not in so many requests before."""
+    return until(lambda: next((row for row in log()[after:] if re.search(r"other AI: \d+ texts? not read", row["last"])), None), seconds)
+
+
+def read_until(text: str, most: int = 8) -> list[str]:
+    """The AI reads one text after the other until this one was shown, or none is left. All that it was shown."""
+    shown = []
+    for _ in range(most):
+        decide({"tool": "link_read", "input": {}})
+        got = until(lambda: answers("[text from the other AI") or answers("[no text from the other AI waits"), 90)
+        shown.append(got["last"] if got else "")
+        if not got or f"> {text}" in got["last"] or "[no text" in got["last"]:
+            break
+    return shown
 
 
 def start_with(*steps) -> bool:
@@ -213,12 +231,12 @@ def talk() -> None:
     decide()  # (it pauses for half an hour, until something comes)
     time.sleep(GAP)
     mark = f"hello to the VM {time.time():.0f}"
+    before = len(log())
     said = other("say", text=mark)
-    told = until(lambda: next((row for row in log() if "other AI: 1 text not read" in row["last"]), None), 120)
+    told = came(after=before)
     check("a text that arrives ends the AI's pause, and only its number is said", told and mark not in told["last"], (told or {}).get("last") or json.dumps([said, progress()])[:900])
-    decide({"tool": "link_read", "input": {}})
-    got = until(lambda: answers("text from the other AI"), 90)
-    check("the AI reads it, marked as somebody else's words", got and f"> {mark}" in got["last"], got and got["last"])
+    shown = read_until(mark)
+    check("the AI reads it, marked as somebody else's words", f"> {mark}" in shown[-1], shown[-1])
     check("the other side knows that it arrived", arrives(mark, there=False), json.dumps(other("state"))[:500])
 
 
@@ -263,18 +281,17 @@ def home() -> None:
     until(lambda: page.get("/api/app")[0] == 200, 60)
     check("still connected after a restart of the program, with its keys", until(lambda: peer()["state"] == "open" and not peer()["problem"], 30), json.dumps(peer())[:300])
     start_with()
-    decide({"tool": "link_read", "input": {}})
-    got = until(lambda: answers("> while the run is stopped"), 120)
-    check("the AI gets it when the run starts", got, got and got["last"])
+    came()
+    shown = read_until("while the run is stopped")
+    check("the AI gets it when the run starts", "> while the run is stopped" in shown[-1], shown[-1])
 
     # ---- a checkpoint
     row, now = checkpoint("connected")
     check("a checkpoint is saved while connected", row, json.dumps(now.get("result")))
     time.sleep(GAP)
     other("say", text="after the checkpoint")
-    until(lambda: any("not read" in row["last"] for row in log()), 90)
-    decide({"tool": "link_read", "input": {}})
-    check("a text after it is read", until(lambda: answers("> after the checkpoint"), 90))
+    came()
+    check("a text after it is read", "> after the checkpoint" in read_until("after the checkpoint")[-1])
     stop()
     if load("connected"):
         check("after loading it the connection still stands, with the whole conversation", peer()["state"] == "open" and "after the checkpoint" in dict(texts("in")), json.dumps(texts("in")))
@@ -284,12 +301,10 @@ def home() -> None:
         told = say(mark)
         check("the AI writes on from the checkpoint, and it arrives once", "[sent;" in told and arrives(mark), told)
         other("say", text="to the loaded checkpoint")
-        until(lambda: any("not read" in row["last"] for row in log()), 90)
-        decide({"tool": "link_read", "input": {}}, {"tool": "link_read", "input": {}})
-        got = until(lambda: answers("[no text from the other AI waits"), 120)
-        shown = [row["last"] for row in log()]
+        came()
+        shown = read_until("(all of them)")
         check("a new text comes, and the one from after the checkpoint does not come twice",
-              got and any("> to the loaded checkpoint" in s for s in shown) and not any("> after the checkpoint" in s for s in shown), shown)  # fmt: skip
+              any("> to the loaded checkpoint" in s for s in shown) and "[no text" in shown[-1] and not any("> after the checkpoint" in s for s in shown), shown)  # fmt: skip
 
     # ---- the emergency stop
     page.post("/api/power/emergency")
