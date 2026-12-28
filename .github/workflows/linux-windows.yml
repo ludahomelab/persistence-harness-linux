@@ -7,7 +7,7 @@ name: Linux and Windows
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, try-windows]
 
 permissions:
   contents: read
@@ -79,7 +79,9 @@ jobs:
         with:
           path: D:\vm
           key: ${{ steps.base.outputs.cache-primary-key }}
-      - name: The relay, and the Windows version at work
+      # (One step for all of it: what a step on Windows leaves running ends with it.)
+      - name: The Windows version at work, this one in its virtual machine, and the two meet
+        timeout-minutes: 75
         run: |
           $env:RELAY_DATA = "D:\relay"; $env:RELAY_KEY = "a-made-up-key-for-this-test"
           Start-Process python -ArgumentList "D:\windows\relay\relay.py" -RedirectStandardOutput D:\relay.log -RedirectStandardError D:\relay.err -WindowStyle Hidden
@@ -87,9 +89,6 @@ jobs:
           foreach ($n in 1..60) { Start-Sleep 5; if (Test-NetConnection -ComputerName 127.0.0.1 -Port 8098 -InformationLevel Quiet -WarningAction SilentlyContinue) { break } }
           Get-Content D:\other.log; Get-Content D:\other.err -Tail 40
           curl.exe -sS http://127.0.0.1:8098/state; curl.exe -sS "http://${env:HOST_IP}:8787/health"
-      - name: This version in its virtual machine, and the two meet
-        timeout-minutes: 45
-        run: |
           @'
           set -e
           export VM_WORK=/vm VM_MEMORY=6144; mkdir -p /vm; cd /vm
