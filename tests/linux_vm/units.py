@@ -19,6 +19,6 @@ APPLY = (
 )
 
 if __name__ == "__main__":
-    sys.path[:0] = [str(HERE.parent), str(HERE)]
+    sys.path[:1] = [str(HERE.parent), str(HERE)]  # (instead of this folder, whose vm.py is not the package vm)
     suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(name) for name in APPLY)
     sys.exit(not unittest.TextTestRunner(verbosity=1, warnings="ignore").run(suite).wasSuccessful())
