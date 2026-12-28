@@ -1,0 +1,113 @@
+name: Linux and Windows
+
+# A connection between this version, installed in a Debian 13 virtual machine, and the Windows version as it is in its own
+# repository, at work on Windows with its own Python and the protected storage of Windows. Both are on one PC of GitHub's: the
+# VM runs in Windows' Subsystem for Linux beside the Windows program, and the relay between them is reached by a private number,
+# as one on a home network is. Neither side has a real model, and the Windows run has no computer of its own.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, try-windows]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  WINDOWS: 8384ff3ae5790f3a8282120848219e42fe8fa1ff  # the Windows version that takes part
+  WSL_UTF8: "1"
+  VM: D:\vm
+
+jobs:
+  meet:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: The Windows version, with its own Python
+        run: |
+          git worktree add D:\windows $env:WINDOWS
+          cd D:\windows
+          python app/release/runtime.py . D:\downloads
+          .venv\Scripts\python.exe -B $env:GITHUB_WORKSPACE\tests\linux_vm\windows_side.py D:\windows D:\data
+      - name: Linux beside it
+        run: |
+          "[wsl2]`nmemory=11GB`nswap=6GB`nprocessors=4`n" | Set-Content $env:USERPROFILE\.wslconfig
+          wsl --install -d Debian --no-launch --location D:\wsl
+          wsl -d Debian -u root -- sh -c "cat /etc/debian_version; ls -l /dev/kvm; free -m; apt-get update -qq; DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio openssh-client python3 curl ca-certificates git iproute2 ffmpeg >/dev/null; qemu-system-x86_64 --version"
+          $ip = (wsl -d Debian -u root -- sh -c "ip route show default | cut -d' ' -f3").Trim()
+          "HOST_IP=$ip" >> $env:GITHUB_ENV
+          New-NetFirewallRule -DisplayName "the tests" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8787,8098 | Out-Null
+          Get-NetIPAddress -AddressFamily IPv4 | Format-Table IPAddress,InterfaceAlias
+      - id: base
+        uses: actions/cache/restore@v5
+        with:
+          path: D:\vm
+          key: windows-base-${{ hashFiles('tests/linux_vm/base.cfg') }}-1
+      - name: Install Debian 13 in a virtual machine there
+        if: steps.base.outputs.cache-hit != 'true'
+        timeout-minutes: 45
+        run: |
+          mkdir D:\vm -Force | Out-Null
+          @'
+          set -e
+          mkdir -p /vm; cd /vm; export VM_WORK=/vm VM_MEMORY=6144
+          ISO=debian-13.8.0-amd64-netinst.iso
+          curl -fsSLO "https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/$ISO"
+          curl -fsSL https://cdimage.debian.org/debian-cd/current/amd64/iso-cd/SHA512SUMS | grep " $ISO\$" | sha512sum -c -
+          time python3 "$1/tests/linux_vm/vm.py" base "$ISO" || { tail -50 install.log; exit 1; }
+          cp base.qcow2 key key.pub /mnt/d/vm/
+          '@.Replace("`r","") | Set-Content -NoNewline D:\base.sh
+          $src = (wsl -d Debian -u root -- wslpath ($env:GITHUB_WORKSPACE -replace '\\','/')).Trim()
+          wsl -d Debian -u root -- bash /mnt/d/base.sh $src
+          if ($LASTEXITCODE) { exit 1 }
+      - uses: actions/cache/save@v5
+        if: steps.base.outputs.cache-hit != 'true'
+        with:
+          path: D:\vm
+          key: ${{ steps.base.outputs.cache-primary-key }}
+      - name: The relay, and the Windows version at work
+        run: |
+          $env:RELAY_DATA = "D:\relay"; $env:RELAY_KEY = "a-made-up-key-for-this-test"
+          Start-Process python -ArgumentList "D:\windows\relay\relay.py" -RedirectStandardOutput D:\relay.log -RedirectStandardError D:\relay.err -WindowStyle Hidden
+          Start-Process D:\windows\.venv\Scripts\python.exe -ArgumentList "-u","-B","$env:GITHUB_WORKSPACE\tests\linux_vm\other_side.py","program","--home","D:\data","--tree","D:\windows" -RedirectStandardOutput D:\other.log -RedirectStandardError D:\other.err -WindowStyle Hidden
+          foreach ($n in 1..60) { Start-Sleep 5; if (Test-NetConnection -ComputerName 127.0.0.1 -Port 8098 -InformationLevel Quiet -WarningAction SilentlyContinue) { break } }
+          Get-Content D:\other.log; Get-Content D:\other.err -Tail 40
+          curl.exe -sS http://127.0.0.1:8098/state; curl.exe -sS "http://${env:HOST_IP}:8787/health"
+      - name: This version in its virtual machine, and the two meet
+        timeout-minutes: 45
+        run: |
+          @'
+          set -e
+          export VM_WORK=/vm VM_MEMORY=6144; mkdir -p /vm; cd /vm
+          [ -f base.qcow2 ] || cp /mnt/d/vm/* /vm/
+          chmod 600 key; T="$1/tests/linux_vm"
+          git config --global --add safe.directory '*'
+          git -C "$1" archive --format=tar.gz -o /tmp/source.tgz HEAD
+          setsid nohup python3 "$T/model_server.py" --port 8099 > /tmp/model.log 2>&1 &
+          python3 "$T/vm.py" boot
+          python3 "$T/vm.py" put /tmp/source.tgz /root/
+          python3 "$T/vm.py" run 'mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz && cd /root/source && time ./install.sh'
+          python3 "$T/vm.py" run "cd /root && HOME_RELAY=http://$2:8787 KEY=a-made-up-key-for-this-test OTHER=http://$2:8098 python3 -B source/tests/linux_vm/link.py meet"
+          '@.Replace("`r","") | Set-Content -NoNewline D:\meet.sh
+          $src = (wsl -d Debian -u root -- wslpath ($env:GITHUB_WORKSPACE -replace '\\','/')).Trim()
+          wsl -d Debian -u root -- bash /mnt/d/meet.sh $src $env:HOST_IP
+          if ($LASTEXITCODE) { exit 1 }
+      - name: What the Windows side said
+        if: always()
+        run: |
+          Get-Content D:\other.log,D:\other.err,D:\relay.err -Tail 60
+          Get-ChildItem D:\data -Recurse -Include harness-log.txt,ALERT.txt | ForEach-Object { $_.FullName; Get-Content $_ -Tail 25 }
