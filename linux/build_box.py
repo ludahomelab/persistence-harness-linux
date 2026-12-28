@@ -163,7 +163,6 @@ def _is_whole(work: Path) -> None:
         try:
             units = at / "etc" / "systemd" / "system"
             missing = [name for name in (*DOOR_UNITS, "default.target") if not os.path.lexists(units / name)]
-            print("CHECK", missing, sorted(os.listdir(units))[:60], flush=True)
         finally:
             tool("umount", at)
     if missing:
@@ -176,6 +175,11 @@ def build(machine: Path, port: int, *, size_gb: int, admin: bool, say=print) -> 
     if clean.exists():
         say("The AI's system is there already and stays as it is.")
         return clean
+    # From here on this program's mounts are its own. Otherwise services with a view of their own of the file
+    # system get a copy of each, and one of them can keep the AI's new disk open when it is detached: what was
+    # written last would be lost.
+    os.unshare(os.CLONE_NEWNS)
+    tool("mount", "--make-rprivate", "/")
     work = machine / "box-build"
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(mode=0o700)

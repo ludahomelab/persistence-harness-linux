@@ -160,7 +160,8 @@ class Box:
         else:
             raise Refused("the AI's disk did not come up")
         run("e2fsck", "-p", device, seconds=900, ok=(0, 1))
-        paths.BOX_ROOT.mkdir(parents=True, exist_ok=True)
+        paths.BOX.mkdir(exist_ok=True)
+        paths.BOX_ROOT.mkdir(exist_ok=True)
         os.chmod(paths.BOX, 0o700)
         run("mount", "-t", "ext4", "-o", "nodev,noatime,discard,errors=remount-ro", device,
             str(paths.BOX_ROOT))
@@ -171,12 +172,14 @@ class Box:
         harness = pwd.getpwnam(paths.HARNESS)
         screen = pwd.getpwnam(paths.SCREEN_USER)
         ours, its = x11.new_cookie(), x11.new_cookie()
-        paths.SCREEN.mkdir(mode=0o755, exist_ok=True)
+        paths.SCREEN.mkdir(exist_ok=True)
+        os.chmod(paths.SCREEN, 0o755)
         _write(paths.SCREEN / "auth", x11.xauthority(ours) + x11.xauthority(its),
                screen.pw_uid, screen.pw_gid, 0o400)
         _write(paths.COOKIE, ours, 0, harness.pw_gid, 0o440)
         shutil.rmtree(paths.DOOR, ignore_errors=True)
-        paths.DOOR.mkdir(mode=0o755)
+        paths.DOOR.mkdir()
+        os.chmod(paths.DOOR, 0o755)  # (the harness comes in here, and the AI's account reads its key to the screen)
         _write(paths.DOOR / "xauthority", x11.xauthority(its), paths.FIRST_ID, paths.FIRST_ID, 0o444)
         os.chown(paths.DOOR, paths.FIRST_ID, paths.FIRST_ID)
 
