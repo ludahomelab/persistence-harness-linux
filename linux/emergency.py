@@ -62,12 +62,16 @@ def thinking(seen: dict) -> list[int]:
     return [pid for pid, (_, words) in seen.items() if _module(words) in THINKS]
 
 
-def ways_out(seen: dict) -> list[int]:
+def ways_out(seen: dict, keeper: bool = False) -> list[int]:
+    """The web filter and its tunnel. Their keeper (vm/supervise.py) begins none again while the mark is
+    there, and the AI's computer ends with it. So it is left, or all that was open there would be lost.
+    `keeper`: the mark could not be written, and then it goes, too."""
     own = str(paths.MACHINE / "egress-python")
     keys = str(paths.MACHINE / "keys")
     return [
         pid for pid, (image, words) in seen.items()
-        if image.startswith(own) or (image.endswith("/ssh") and "-R" in words and keys in " ".join(words))
+        if (image.startswith(own) and (keeper or not any(word.endswith("/supervise.py") for word in words)))
+        or (image.endswith("/ssh") and "-R" in words and keys in " ".join(words))
     ]  # fmt: skip
 
 
@@ -156,7 +160,7 @@ def main() -> int:
     say("0. Marks that keep everything stopped")
     good = marks(seen)
     say("1. The AI's way out is cut")
-    end(ways_out(seen))
+    end(ways_out(seen, not good))
     say("2. The run is ended")
     end(thinking(seen))
     say("3. The AI's computer is frozen")
@@ -166,7 +170,7 @@ def main() -> int:
         if frozen is None:
             say(f"  not frozen ({why}), so it is ended")
             ask("off")
-    end(ways_out(programs()))  # (its keeper may have begun a new one in the meantime)
+    end(ways_out(programs(), not good))  # (its keeper may have begun a new one in the meantime)
     time.sleep(0.5)
     end(thinking(programs()))
     time.sleep(0.5)
@@ -174,7 +178,7 @@ def main() -> int:
     status, why = ask("status")
     still = [name for name, there in (
         ("a program of a run", thinking(left)),
-        ("a way out of the AI", ways_out(left)),
+        ("a way out of the AI", ways_out(left, not good)),
         ("the AI's computer", status is not None and status["on"] and not status["frozen"]),
     ) if there]  # fmt: skip
     if status is None:
