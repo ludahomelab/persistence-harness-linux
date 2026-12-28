@@ -2,36 +2,32 @@ name: probe
 on: {push: {branches: [probe-win]}}
 permissions: {contents: read}
 jobs:
-  wsl:
-    runs-on: ${{ matrix.os }}
-    strategy: {fail-fast: false, matrix: {os: [windows-latest, windows-2025]}}
-    timeout-minutes: 25
+  net:
+    runs-on: windows-latest
+    timeout-minutes: 15
     defaults: {run: {shell: pwsh}}
     steps:
-      - run: |
-          (Get-CimInstance Win32_OperatingSystem).Caption
-          Get-CimInstance Win32_Processor | Format-List Name,VirtualizationFirmwareEnabled,VMMonitorModeExtensions,NumberOfLogicalProcessors
-          (Get-CimInstance Win32_ComputerSystem) | Format-List HypervisorPresent,TotalPhysicalMemory,Model
-          Get-WindowsOptionalFeature -Online | Where-Object State -eq Enabled | Where-Object FeatureName -match 'Hyper|Virtual|Subsystem' | Format-Table
-          Get-PSDrive -PSProvider FileSystem | Format-Table
-        continue-on-error: true
-      - run: |
-          $env:WSL_UTF8=1
-          wsl --version; wsl --status; wsl -l -v
-          wsl --list --online
-        continue-on-error: true
+      - uses: actions/checkout@v7
       - run: |
           $env:WSL_UTF8=1
           wsl --install -d Debian --no-launch
-          wsl -l -v
-          wsl -d Debian -u root -- sh -c "uname -a; cat /etc/debian_version; ls -la /dev/kvm; grep -c vmx /proc/cpuinfo; grep -c svm /proc/cpuinfo; ps aux | head; ip -br a; free -m; df -h /; modinfo nbd | head -3; cat /etc/wsl.conf"
-        continue-on-error: true
-        timeout-minutes: 8
+          wsl -d Debian -u root -- sh -c "apt-get update -qq; apt-get install -y -qq curl iproute2 >/dev/null; ip route"
+          $ip = (wsl -d Debian -u root -- sh -c "ip route show default | cut -d' ' -f3").Trim()
+          "HOST_IP=$ip" >> $env:GITHUB_ENV
+          Get-NetFirewallProfile | Format-Table Name,Enabled,DefaultInboundAction,AllowInboundRules,AllowLocalFirewallRules
+          Get-NetConnectionProfile | Format-Table
+          New-NetFirewallRule -DisplayName "the tests" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8787,8098 | Format-List Name,Enabled,Profile,Status
+          $env:RELAY_DATA = "D:\relay"; $env:RELAY_KEY = "a-made-up-key-for-this-test"
+          Start-Process python -ArgumentList "$pwd\relay.py" -RedirectStandardOutput D:\relay.log -RedirectStandardError D:\relay.err -WindowStyle Hidden
+          Start-Sleep 5
+          "--- local"; curl.exe -sS -m 10 http://127.0.0.1:8787/health; ""; "--- by ip"; curl.exe -sS -m 10 "http://${ip}:8787/health"; ""
+          "--- from wsl"; wsl -d Debian -u root -- curl -sS -m 10 "http://${ip}:8787/health"; ""
+          netstat -ano | Select-String 8787
       - run: |
-          choco install qemu -y --no-progress | Select-Object -Last 5
-          & "C:\Program Files\qemu\qemu-system-x86_64.exe" --version
-          $p = Start-Process "C:\Program Files\qemu\qemu-system-x86_64.exe" -ArgumentList '-accel whpx -m 256 -display none -serial file:C:\s.txt' -PassThru -RedirectStandardError C:\e.txt
-          Start-Sleep 15; "exited: $($p.HasExited) $($p.ExitCode)"; Get-Content C:\e.txt; Get-Content C:\s.txt
-          if (-not $p.HasExited) { $p.Kill() }
-        continue-on-error: true
-        timeout-minutes: 8
+          "--- next step"; curl.exe -sS -m 10 "http://${env:HOST_IP}:8787/health"; ""
+          wsl -d Debian -u root -- sh -c "ip route; curl -sS -m 10 http://${env:HOST_IP}:8787/health"; ""
+          Get-Content D:\relay.log,D:\relay.err
+          Get-NetFirewallRule -Direction Inbound -Action Block -Enabled True | Format-Table DisplayName,Profile
+          Set-NetFirewallProfile -All -Enabled False
+          "--- firewall off"; wsl -d Debian -u root -- sh -c "curl -sS -m 10 http://${env:HOST_IP}:8787/health"; ""
+          $h=(Get-NetIPAddress -AddressFamily IPv4 | Where-Object IPAddress -like '10.*').IPAddress; "--- by $h"; wsl -d Debian -u root -- sh -c "curl -sS -m 10 http://${h}:8787/health"; ""
