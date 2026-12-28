@@ -132,7 +132,9 @@ class Box:
                 self._disk()
                 self._keys()
                 run("systemctl", "set-property", "--runtime", paths.BOX_UNIT,
-                    f"MemoryMax={memory_mb}M", f"MemoryHigh={memory_mb * 95 // 100}M",
+                    # (no MemoryHigh: it holds the whole box back for minutes where a real computer ends
+                    # the program that takes too much)
+                    f"MemoryMax={memory_mb}M",
                     "MemorySwapMax=0", f"CPUQuota={cpus * 100}%")
                 run("systemctl", "start", paths.BOX_UNIT, seconds=90)
                 said = show(paths.BOX_UNIT, "ControlGroup")["ControlGroup"]

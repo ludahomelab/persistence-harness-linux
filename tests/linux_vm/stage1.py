@@ -97,17 +97,28 @@ def picture_size(png: bytes) -> tuple[int, int]:
     return struct.unpack(">II", png[16:24])
 
 
+def share(png: bytes, colour: tuple) -> float:
+    """How much of the screen has this colour (the pictures are written without filters, linux/x11.py)."""
+    raw, line = pixels(png), 1 + 3 * picture_size(png)[0]
+    seen = [raw[y * line + 1 + 3 * x:y * line + 4 + 3 * x] for y in range(0, 800, 40) for x in range(0, 1280, 40)]
+    return seen.count(bytes(colour)) / len(seen)
+
+
 def colours(png: bytes) -> int:
     from collections import Counter
 
+    raw = pixels(png)
+    return len(Counter(raw[i:i + 3] for i in range(1, len(raw) - 3, 997)))
+
+
+def pixels(png: bytes) -> bytes:
     data, at = b"", 8
     while at < len(png):
         size, = struct.unpack_from(">I", png, at)
         if png[at + 4:at + 8] == b"IDAT":
             data += png[at + 8:at + 8 + size]
         at += size + 12
-    raw = zlib.decompress(data)
-    return len(Counter(raw[i:i + 3] for i in range(1, len(raw) - 3, 997)))
+    return zlib.decompress(data)
 
 
 def main() -> int:
@@ -156,8 +167,13 @@ def main() -> int:
         time.sleep(1)
         if "box" in ai("DISPLAY=:0 xprop -root _NET_CLIENT_LIST 2>&1; DISPLAY=:0 xwininfo -root -tree | grep -i firefox | head -3")[1]:
             break
-    time.sleep(3)
-    (OUT / "firefox.png").write_bytes(desk.screenshot())
+    for _ in range(20):
+        time.sleep(2)
+        png = desk.screenshot()
+        if share(png, (0x12, 0x34, 0x56)) > 0.5:
+            break
+    (OUT / "firefox.png").write_bytes(png)
+    check("Firefox opens and draws a page", share(png, (0x12, 0x34, 0x56)) > 0.5, f"{share(png, (0x12, 0x34, 0x56)):.0%} of the screen is the page")
 
     # ---- 2. the walls ------------------------------------------------------------------------------
     facts = root_in_box("id; echo; cat /proc/self/uid_map; echo; ls /dev; echo; ps ax | wc -l; echo; capsh --print 2>/dev/null; grep Cap /proc/self/status; mount | head -60; uname -a")[1]
@@ -220,7 +236,7 @@ def main() -> int:
         return subprocess.run(["systemd-run", "--quiet", "--wait", "--collect", "--pipe", *wall, "sh", "-c", line],
                               capture_output=True).returncode
 
-    check("the filter's service reaches the internet", from_wall("curl -s -m 10 -o /dev/null https://www.debian.org/") == 0)
+    check("the filter's service reaches the internet", from_wall("curl -s -m 10 -o /dev/null https://1.1.1.1/") == 0)
     check("the filter's service cannot reach this VM's address in the home network", from_wall(f"curl -s -m 5 -o /dev/null http://{own}:8123/") != 0)
     check("the filter's service cannot reach the router (no answer at all, not a refusal)",
           from_wall(f"curl -s -m 5 -o /dev/null http://{way}:9/") == 28 and
