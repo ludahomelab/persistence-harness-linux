@@ -343,7 +343,8 @@ def computer() -> int:
 
     saved = until(ended, 240) or {}
     rows = [row for row in saved.get("checkpoints", []) if row["name"] == "made-up"]
-    check("a checkpoint is saved while it works", rows, json.dumps([status, said, saved])[:900])
+    if not check("a checkpoint is saved while it works", rows, json.dumps([status, said, saved.get("result")])[:900]):
+        progress()
     got = asked("echo later > /home/user/state.txt; echo end-$((6+6))", "end-12")
     was = host("cat /proc/$(pgrep -o -f 'systemd-nspawn.*ai-computer')/stat | awk '{print $22}'")
     model("/test/steps", [{"tool": "shell", "input": {"command": "(sleep 2; sudo systemctl reboot) >/dev/null 2>&1 & echo going"}}])

@@ -18,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from linux import paths  # noqa: E402
+from linux.words import of_the_log  # noqa: E402
 
 PYTHON = paths.VENV / "bin" / "python"
 HOST = paths.DATA / "host" / "host.json"
@@ -59,7 +60,11 @@ def _as_the_harness() -> None:
 
 def harness(*words: str) -> int:
     """One of the harness's own programs, as its account."""
-    return subprocess.call([str(PYTHON), "-B", "-m", *words], cwd=paths.CODE, preexec_fn=_as_the_harness)
+    with subprocess.Popen([str(PYTHON), "-B", "-m", *words], cwd=paths.CODE, preexec_fn=_as_the_harness,
+                          stdout=subprocess.PIPE, text=True, errors="replace") as program:  # fmt: skip
+        for line in program.stdout:
+            print(of_the_log(line), end="", flush=True)
+    return program.returncode
 
 
 def systemctl(*words: str) -> str:
