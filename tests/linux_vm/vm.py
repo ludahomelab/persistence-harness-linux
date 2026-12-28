@@ -161,6 +161,10 @@ def main(argv: list[str]) -> None:
             copy(source, f"root@127.0.0.1:{target}")
         case ["get", source, target]:
             copy(f"root@127.0.0.1:{source}", target)
+        case ["small", file]:
+            done = subprocess.run(["ffmpeg", "-v", "error", "-i", file, "-vf", "scale=800:-1", "-q:v", "6", "-f", "mjpeg", "-"],
+                                  capture_output=True, check=True)  # fmt: skip
+            sys.stdout.buffer.write(done.stdout)
         case ["shot", file]:
             print(qmp("screendump", filename=str(Path(file).resolve()), format="png"))
         case _:

@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo mkdir -p "$VM_WORK" && sudo chown "$USER" "$VM_WORK"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg
           sudo chmod 666 /dev/kvm
       - id: base
         uses: actions/cache/restore@v5
@@ -88,6 +88,8 @@ jobs:
           python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager > /root/journal.txt; mkdir -p /root/stage1; cp /root/journal.txt /var/lib/persistence-screen/xorg.log /var/lib/persistence-harness/machine/logs/*.log /root/stage1/ 2>/dev/null; true' || true
           python3 tests/linux_vm/vm.py get /root/stage1 out/ || true
           cp /mnt/vm/serial.log out/ || true
+          ls -la out out/stage1
+          for f in out/*.png out/stage1/*.png; do echo "PICTURE $f"; python3 tests/linux_vm/vm.py small "$f" | base64 -w0; echo; done || true
       - uses: actions/upload-artifact@v5
         if: always()
         with:

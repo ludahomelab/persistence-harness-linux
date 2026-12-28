@@ -14,7 +14,8 @@ TimeoutStopSec=180
 OOMScoreAdjust=-800
 UMask=0077
 NoNewPrivileges=yes
-ProtectHome=yes
+# (Nothing here may give this service a view of the disk of its own, such as ProtectHome= does: the
+# AI's disk that it mounts would then be there for itself alone.)
 RestrictAddressFamilies=AF_UNIX AF_NETLINK
 IPAddressDeny=any
 LockPersonality=yes
