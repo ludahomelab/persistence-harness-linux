@@ -362,6 +362,7 @@ def proxy_command(
         str(vm / "keys" / "known_hosts"),
         "--ssh-port",
         str(port),
+        *(("--relays", str(winproc.relays(vm))) if sys.platform == "linux" else ()),
         *caps.flags(),
     ]
 
