@@ -90,6 +90,8 @@ def arrives(text: str, there: bool = True, seconds: float = 90) -> bool:
 def start_with(*steps) -> bool:
     model("/test/steps", [*steps, LONG])
     status, _ = press_start()
+    if not until(log, 15, 1):  # (it goes on with the long pause that it was in)
+        page.post("/api/send", {"text": "Go on, please."})
     return status == 200 and bool(until(log, 240))
 
 
