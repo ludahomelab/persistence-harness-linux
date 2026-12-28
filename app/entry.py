@@ -131,6 +131,14 @@ class Service:
         return {service} | (found & of_services())
 
 
+def _service():
+    if sys.platform == "linux":
+        from linux.neighbours import Service as Here
+
+        return Here()
+    return Service()
+
+
 def service_process(name: str) -> int:
     """The process of a service that runs now, or 0."""
     api = ctypes.WinDLL("advapi32")
@@ -220,6 +228,8 @@ def of_services() -> set[int]:
 def session_of(pid: int) -> int | None:
     """The sign-in a program belongs to. None also for a service, which an ordinary program is not
     told about here."""
+    if sys.platform == "linux":  # (every program of this account counts, whatever started it)
+        return 0
     session = ctypes.c_ulong()
     known = ctypes.WinDLL("kernel32").ProcessIdToSessionId(pid, ctypes.byref(session))
     return session.value if known else None
@@ -519,7 +529,7 @@ class Entry:
         port: int = remote.ENTRY_PORT,
     ):
         self.local, self.devices, self.login = local, devices, login
-        self.service, self.port = service or Service(), port
+        self.service, self.port = service or _service(), port
         self.mark = ""
         self.also: Callable[[], str] = lambda: ""
         self.page_key = secrets.token_urlsafe(

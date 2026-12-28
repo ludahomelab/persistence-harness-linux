@@ -176,6 +176,14 @@ class Neighbours:
 
 
 
+def _neighbours():
+    if sys.platform == "linux":
+        from linux.neighbours import Neighbours as Here
+
+        return Here()
+    return Neighbours()
+
+
 class _Timed(io.RawIOBase):
     """What the browser sends, up to one moment for all of it: slow drops do not add time."""
 
@@ -206,7 +214,7 @@ class Front(ThreadingHTTPServer):
     on after an answer it names to the host (NotSetUp in host.py)."""
 
     daemon_threads = True
-    allow_reuse_address = False
+    allow_reuse_address = sys.platform == "linux"  # (there it lets nobody else share the port)
     request_queue_size = 64
 
     routes = access.ROUTES.keys() - {access.CREATE_ROUTE, access.VIEW_ROUTE}
@@ -225,7 +233,7 @@ class Front(ThreadingHTTPServer):
         self.key = secrets.token_urlsafe(32)
         self.page_key = secrets.token_urlsafe(32)
         self.session = secrets.token_urlsafe(32)
-        self.neighbours = Neighbours()
+        self.neighbours = _neighbours()
         self._tickets: dict[str, float] = {}
         self._guard = threading.Lock()
         self._lines = threading.BoundedSemaphore(CONNECTIONS)
@@ -242,7 +250,8 @@ class Front(ThreadingHTTPServer):
 
     def server_bind(self) -> None:
 
-        self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        if sys.platform == "win32":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
 

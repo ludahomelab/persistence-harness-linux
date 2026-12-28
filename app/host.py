@@ -70,6 +70,11 @@ from .entry import Entry, Login, session_of
 from .front import Front
 from .setup import Setup, adding
 
+LINUX = sys.platform == "linux"
+if LINUX:  # (docs/FROM-WINDOWS.md says what is different there, and why)
+    from linux import again, app_side
+    from linux.app_side import Setup
+
 ROOT = Path(__file__).resolve().parents[1]
 PORTS = range(47610, 47620)
 TAKEN, REFUSED, AGAIN = 3, 4, 5
@@ -141,6 +146,8 @@ class Host:
         self.ports, self.viewer = ports, viewer
         (self.entry_port, self.tool), self.setup = entry, setup
         self.product = json.loads((ROOT / "app" / "product.json").read_text("utf-8"))
+        if LINUX:
+            self.product = app_side.allowed(self.product)
         self.version = self.product["version"]
         new_run = tomllib.loads((ROOT / "app" / "new_run.toml").read_text("utf-8"))
         pause = new_run["draft"]["max_sleep_seconds"] // 60
@@ -171,7 +178,7 @@ class Host:
         self.sign_in = chatgpt_sign_in.SignIn(
             plan, self.product["name"], self.cloud.known, self.models._fresh
         )
-        self.dictation = dictation.Dictation(data)
+        self.dictation = app_side.Dictation() if LINUX else dictation.Dictation(data)
         self.workers: list = [self.models, self.dictation]
         self.application.not_ready = self.models.testing
         self.application.context = self.models.context
@@ -227,6 +234,8 @@ class Host:
     def add(self) -> list[str]:
         """Opens setup again beside the runs there are, to repair or to add something. What still
         works, or nothing: then it is open. No page of a run is there meanwhile."""
+        if LINUX:
+            return [app_side.NO_SETUP]
         if not self._quitting.acquire(blocking=False):
             return ["the end of this program"]
         try:
@@ -400,6 +409,8 @@ class Host:
         threading.Thread(target=self.front.serve_forever, args=(0.2,), daemon=True).start()
         self._write(file)
         self.remote.restore()
+        if LINUX:
+            again.begin(own.settings(self.data), _say)
         threading.Thread(target=self._watch, daemon=True).start()
         while not self._done:
             self._wake.clear()
@@ -537,7 +548,9 @@ class Host:
             forget, said = body.get("reason") == "uninstall", {"gone": True, "still": []}
             if not self.remote.withdraw(forget=forget) and (line := self.remote.stays()):
                 said["note"] = NOT_OUT + (
-                    f"To remove it, run this line in PowerShell as administrator: {line}"
+                    f"To remove it, run this line in the VM's console: {line}"
+                    if LINUX
+                    else f"To remove it, run this line in PowerShell as administrator: {line}"
                     if forget
                     else "Open this program again and switch Remote Access off there: until then "
                     "another program on this PC could answer at that address."
@@ -786,7 +799,7 @@ class Host:
                     self._state, self._seq = now, self._seq + 1
                     self._changed.notify_all()
             wanted = now["working"] and self._keep_awake()
-            if wanted != awake:
+            if wanted != awake and not LINUX:
                 ctypes.windll.kernel32.SetThreadExecutionState(AWAKE if wanted else AWAKE_END)
                 awake = wanted
             self._look_now.wait(LOOK_SECONDS)

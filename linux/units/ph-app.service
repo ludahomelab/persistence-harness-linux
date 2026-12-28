@@ -1,0 +1,37 @@
+# The program behind the web page (app/host.py), and the runs that it starts. It listens only inside
+# this VM (127.0.0.1). Your other computers reach it through Tailscale, never directly.
+# A run does not end with this program: only its main process is ended when the service is started
+# anew. When the whole VM goes off, the run is stopped gently first (linux/again.py).
+[Unit]
+Description=Persistence Harness: the page and the runs
+After=ph-root.service ph-machine.service network-online.target tailscaled.service time-sync.target
+Wants=network-online.target
+
+[Service]
+User=persistence
+Group=persistence
+WorkingDirectory=/opt/persistence-harness
+Environment=PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
+ExecStart=/opt/persistence-harness-python/bin/python -B -m app.host --data /var/lib/persistence-harness/data
+ExecStop=-/opt/persistence-harness-python/bin/python -B -m linux.again shutdown
+SuccessExitStatus=0 5
+RestartForceExitStatus=5
+Restart=on-failure
+RestartSec=5
+KillMode=process
+TimeoutStopSec=300
+Slice=persistence.slice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+OOMScoreAdjust=-300
+
+[Install]
+WantedBy=multi-user.target

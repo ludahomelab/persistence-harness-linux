@@ -427,7 +427,7 @@ def _arguments(argv: list[str]):
     parser.add_argument("-pictures", action="append", default=[])
     parser.add_argument("-qmp", action="append", default=[])
     given = parser.parse_args(argv)
-    given.disk = Path(re.fullmatch("file=(/[^,]+)", given.drive)[1])
+    given.disk = Path(re.match("file=(/[^,]+)", given.drive)[1])
     given.port = int(re.fullmatch(r"hostfwd=tcp:127\.0\.0\.1:([1-9][0-9]{0,4})-:22", given.netdev)[1])
     given.sockets = [Path(re.fullmatch("unix:(/[^,]+),server=on,wait=off", one)[1]) for one in given.qmp]
     return given

@@ -210,6 +210,9 @@ def start_command(script: Path, folder: Path, generation: str | None = None):
         if not re.fullmatch(rf"{count}\+(?:-|{count})", generation):
             raise WindowError("The stop counts could not be read, so the model was not started.")
         check = f' --window-generation "{generation}"'
+    if sys.platform == "linux":  # (linux/start.py reads the same counts, in the same order)
+        command = [sys.executable, "-m", "linux.start", "--life", str(folder)]
+        return command + (["--window-generation", generation] if generation is not None else [])
     if sys.platform != "win32":
         command = [sys.executable, "-m", "harness.supervise", "--life", str(folder)]
         if generation is not None:
@@ -287,6 +290,8 @@ class _Emergency:
     def _recover(self):
         if sys.platform != "win32":
             command = [sys.executable, "-m", "harness.power", "--life", str(self.folder), "emergency"]
+            if sys.platform == "linux":
+                command = ["/usr/bin/python3", "-I", str(RUNNER.parents[1] / "linux" / "emergency.py")]
             with suppress(OSError, ValueError):
                 self.fallback = launch(command)
             return

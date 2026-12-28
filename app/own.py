@@ -4,6 +4,7 @@ end, and the way back into setup. From this PC or from an added device."""
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -13,6 +14,10 @@ from harness import place
 
 from . import fetch, first_run, setup
 
+if sys.platform == "linux":
+    from linux import again, app_side
+
+LINUX = sys.platform == "linux"
 ROUTE = "/api/app"
 QUIT, ADD = f"{ROUTE}/quit", f"{ROUTE}/add"
 ROUTES = frozenset({ROUTE, QUIT, ADD})
@@ -42,8 +47,8 @@ class Own:
     add: Callable[[], list[str]]
     unknown: Callable[[], list[str]]
     lacking: Callable = setup.lacking
-    sign_in: Callable = setup._sign_in
-    signs_in: Callable = setup._signs_in
+    sign_in: Callable = app_side.stays if LINUX else setup._sign_in
+    signs_in: Callable = (lambda _name: True) if LINUX else setup._signs_in
 
     def look(self) -> dict:
         signs_in = self.signs_in(self.product["name"])
@@ -51,7 +56,7 @@ class Own:
             "version": self.product.get("shown", self.product["version"]),
             "places": [{"name": name, "path": path} for name, path in self._places()],
             AWAKE: settings(self.data).get(AWAKE, True) is not False,
-            SIGN_IN: signs_in is True,
+            SIGN_IN: again.wanted(settings(self.data)) if LINUX else signs_in is True,
             **self._newer(),
             "notes": [OTHER_COPY] if signs_in == setup.OTHER else [],
             "repair": self.lacking(self.data, place.HERE, fetch.load_parts()),
@@ -100,6 +105,8 @@ class Own:
         if name not in {AWAKE, SIGN_IN, *self._newer()} or type(wanted) is not bool:
             return HTTPStatus.BAD_REQUEST, {"error": NOT_UNDERSTOOD}
         try:
+            if name == SIGN_IN and LINUX:
+                name = again.SWITCH
             if name == SIGN_IN:
                 self.sign_in(self.product["name"], wanted)
             else:

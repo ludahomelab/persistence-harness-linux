@@ -1,0 +1,136 @@
+"""Going on after the VM was started again, and stopping gently before it goes off.
+
+While a run works, one small file names it, with the stop counts of that moment. When the VM shuts
+down, the run is stopped gently with its computer, and the file then holds the counts after that
+stop. When the page's program starts and finds the file, it starts that run again, but only if no
+stop of any kind was counted since: a run that you stopped, or that an emergency stop ended, stays
+stopped. After a power cut it is the same file that says which run it was.
+
+    python -m linux.again shutdown     (by ph-app.service, while the VM goes off)"""
+
+import contextlib
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from harness.control import held_retry
+from harness.life_folder import harness_running, life_settings
+from harness.power import VmPaths, generation_token
+
+from . import paths
+
+HERE = Path(__file__).resolve().parents[1]
+FILE = paths.DATA / "host" / "at-work.json"
+SWITCH = "continue_after_restart"
+SHUTDOWN_SECONDS = 260
+
+
+def _write(said: dict) -> None:
+    FILE.parent.mkdir(parents=True, exist_ok=True)
+    new = FILE.with_suffix(f".{os.getpid()}")
+    with new.open("w", encoding="utf-8") as file:
+        json.dump(said, file)
+        file.flush()
+        os.fsync(file.fileno())
+    held_retry(lambda: new.replace(FILE))
+
+
+def _read() -> dict | None:
+    try:
+        said = json.loads(FILE.read_text("utf-8"))
+        return said if type(said["life"]) is str and type(said["counts"]) is str else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+@contextlib.contextmanager
+def at_work(life: Path, counts: str):
+    """Around a run's whole work. A run that ended by itself, or was stopped, is not noted any more.
+    A program that is killed leaves the note, as a power cut does."""
+    mine = {"life": str(life), "counts": counts, "by": os.getpid()}
+    with contextlib.suppress(OSError):
+        _write(mine)
+    try:
+        yield
+    finally:
+        if _read() == mine:
+            with contextlib.suppress(OSError):
+                FILE.unlink()
+
+
+def _counts(life: Path) -> str | None:
+    s = life_settings(life)
+    return generation_token(s, VmPaths.for_life(s))
+
+
+def wanted(settings: dict) -> bool:
+    return settings.get(SWITCH, True) is not False
+
+
+def go_on(settings: dict, say) -> subprocess.Popen | None:
+    """At the start of the page's program. None: there is nothing to go on with."""
+    if (said := _read()) is None:
+        return None
+    life = Path(said["life"])
+    try:
+        s = life_settings(life)
+        if harness_running(s.lock_path):  # (this program was started anew, and the run never ended)
+            return None
+        now = _counts(life)
+    except Exception as error:
+        say(f"the run that was at work could not be looked at ({type(error).__name__})")
+        return None
+    with contextlib.suppress(OSError):
+        FILE.unlink()
+    if now is None or now != said["counts"]:
+        say("the run that was at work was stopped since, so it stays stopped")
+        return None
+    if not wanted(settings):
+        say("the run that was at work is not started again: that is switched off")
+        return None
+    say("the run that was at work when the VM went off is started again")
+    log = (paths.DATA / "host" / "continued.log").open("wb")
+    with log:
+        return subprocess.Popen(
+            [sys.executable, "-m", "linux.start", "--life", str(life), "--window-generation", now],
+            cwd=HERE, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+        )  # fmt: skip
+
+
+def shutdown() -> int:
+    """The VM goes off: the run at work is stopped gently with its computer, and noted to go on."""
+    if (said := _read()) is None:
+        return 0
+    life = Path(said["life"])
+    if _counts(life) != said["counts"]:
+        return 0
+    print("The VM goes off: the run is stopped gently.", flush=True)
+    stop = [sys.executable, "-m", "harness.owner", "--life", str(life), "stop", "--with-machine"]
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        subprocess.run(stop, cwd=HERE, stdin=subprocess.DEVNULL, timeout=SHUTDOWN_SECONDS, check=False)
+    until = time.monotonic() + 10
+    while harness_running(life_settings(life).lock_path) and time.monotonic() < until:
+        time.sleep(0.2)
+    time.sleep(1)  # (its start takes its own note away in this moment)
+    if (now := _counts(life)) is not None:
+        _write({"life": str(life), "counts": now, "by": "shutdown"})
+    return 0
+
+
+def goes_off() -> bool:
+    """Whether the whole VM is shutting down, not only this service."""
+    done = subprocess.run(["/usr/bin/systemctl", "is-system-running"], capture_output=True, text=True, check=False)
+    return done.stdout.strip() == "stopping"
+
+
+def begin(settings: dict, say) -> None:
+    """Never holds up the page."""
+    threading.Thread(target=go_on, args=(settings, say), daemon=True).start()
+
+
+if __name__ == "__main__":
+    sys.exit(shutdown() if sys.argv[1:] == ["shutdown"] and goes_off() else 0)

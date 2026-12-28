@@ -189,8 +189,11 @@ def _fallback(life, out):
         command = [_stop_python(), "-m", "harness.power"]
         if life:
             command += ["--life", life]
+        command.append("emergency")
+        if sys.platform == "linux":  # (another program, which needs nothing of the harness)
+            command = ["/usr/bin/python3", "-I", str(REPO / "linux" / "emergency.py")]
         return subprocess.run(
-            [*command, "emergency"],
+            command,
             cwd=REPO,
             stdin=subprocess.DEVNULL,
             stdout=out,
