@@ -102,9 +102,11 @@ def _count(path: Path) -> None:
 
 
 def marks(seen: dict) -> bool:
-    good, mark = True, f"emergency stop at {time.strftime('%Y-%m-%d %H:%M:%S')}\nid {os.urandom(8).hex()}\n"
+    runs = lives(seen)
+    of = f" (life {runs[0]})" if runs else ""  # (harness/power.py, _marked_by_other)
+    good, mark = True, f"emergency stop at {time.strftime('%Y-%m-%d %H:%M:%S')}{of}\nid {os.urandom(8).hex()}\n"
     places = [(life / "data" / "control" / "emergency", life / "data" / "control" / "stop-generation")
-              for life in lives(seen)]  # fmt: skip
+              for life in runs]  # fmt: skip
     places.append((paths.MACHINE / "emergency-stop.txt", paths.MACHINE / "run" / "stop-generation"))
     for file, count in places:
         try:

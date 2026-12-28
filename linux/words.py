@@ -123,6 +123,8 @@ def of_an_answer(said):
         return said
     if type(said.get("error")) is str:
         said = said | {"error": of_the_page(of_the_log(said["error"]))}
+    if type(said.get("plain")) is str and "done" in said:
+        said = said | {"plain": of_the_page(of_the_log(said["plain"]))}
     if type(said.get("lines")) is list and "done" in said:  # (how a start or a stop goes)
         said = said | {"lines": [of_the_page(of_the_log(line)) if type(line) is str else line for line in said["lines"]]}
     return said

@@ -26,8 +26,14 @@ class ExitUnconfirmed(OSError):
     """The child did not signal exit within the cleanup wait."""
 
 
+_ours: dict[int, int | None] = {}
+
+
 def created(handle: int) -> int | None:
-    """A process's creation time in the kernel's ticks since the start, as harness/power.py compares it."""
+    """A process's creation time in the kernel's ticks since the start, as harness/power.py compares it.
+    One that this program started is known by it after its end, too, as by a handle on Windows."""
+    if int(handle) in _ours:
+        return _ours[int(handle)]
     try:
         said = Path(f"/proc/{int(handle)}/stat").read_text()
         return int(said.rsplit(")", 1)[1].split()[19]) or None
@@ -127,6 +133,8 @@ def spawn(argv: list[str], log_path: str | None = None, low: bool = False, job: 
     finally:
         if log_path:
             log.close()
+    _ours.pop(child.pid, None)
+    _ours[child.pid] = created(child.pid)
     process = Process(child.pid, child)
     try:
         if guard is not None:

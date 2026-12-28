@@ -235,6 +235,23 @@ def run() -> int:
     return 0
 
 
+def short() -> int:
+    """A run at work, as short as it can be, for what comes after it."""
+    model("/test/steps", STEPS[:1])
+    page.post("/api/models/server", {"url": f"{MODEL}/v1", "key": "", "model": "", "context": None})
+    until(lambda: page.get("/api/models/list")[1]["server"]["state"] in ("done", "failed"), 150)
+    _, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True}})
+    begin({**said["run"], "revision": said["revision"]})
+    on = until(lambda: answers("made-up-42"), 240)
+    check("a run is at work", on, "" if on else progress())
+    alert = host("cat /var/lib/persistence-harness/data/storage/prepared/*/data/ALERT.txt 2>/dev/null")
+    check("nothing had to be told to the owner", not alert, alert)
+    checked = host("grep -h 'own account' /var/lib/persistence-harness/data/storage/prepared/*/data/harness-log.txt | tail -1")
+    check("the harness's own account in the box is as it was built", "match setup as built" in checked, checked)
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo went-on-$((3+4)); uptime -p"}}])
+    return 0
+
+
 def takes() -> None:
     """How much of the VM's disk and memory all of it takes."""
     print(host("df -h / | tail -1; du -sh /opt/persistence-harness /opt/persistence-harness-python /var/lib/persistence-harness/* "
@@ -280,7 +297,7 @@ def after() -> int:
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    {"run": run, "after": after, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
+    {"run": run, "short": short, "after": after, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
     takes()
     print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
     sys.exit(bool(bad))

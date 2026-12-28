@@ -97,7 +97,7 @@ def main() -> None:
         for name, script, wanted in PLACES:
             fox.run(script)
             time.sleep(4)
-            text = fox.run("return document.body.innerText")
+            text = fox.run("return document.body.innerText + (document.getElementById('sidebar-help').getAttribute('aria-current') ? document.body.textContent : '')")
             fox.picture(f"page-{name}")
             wrong = [word for word in ("PowerShell", "Start with Windows", "beside the clock", "this PC", "the PC") if word in text]
             check(f"the page's {name}", wanted.lower() in text.lower() and not wrong, f"{wrong} {'' if wanted.lower() in text.lower() else text[-500:]}")
@@ -107,9 +107,9 @@ def main() -> None:
 
 
 PLACES = (
-    ("models", "showModels()", "Add by address"),
-    ("server", "showServerAdd()", "http://192.168.1.20:8080/v1"),
-    ("cloud", "showCloudAdd()", "Provider"),
+    ("models", "openDrawer('models')", "Add by address"),
+    ("server", "openDrawer('models'); showServerAdd()", "http://192.168.1.20:8080/v1"),
+    ("cloud", "openDrawer('models'); showCloudAdd()", "Provider"),
     ("settings", "openDrawer('program')", "Go on after a restart"),
     ("devices", "openDrawer('devices')", "Remote Access"),
     ("training", "openDrawer('training')", "Count"),

@@ -134,7 +134,12 @@ def qmp(command: str, **arguments):
 def off() -> None:
     qmp("system_powerdown")
     pid = int((WORK / "pid").read_text())
-    for _ in range(300):
+    began, said = time.monotonic(), 0
+    while time.monotonic() - began < 400:
+        if time.monotonic() - began > 45 * (said + 1):
+            said += 1
+            print(f"---- still on after {time.monotonic() - began:.0f} s; its serial port:")
+            print((WORK / "serial.log").read_text("utf-8", "replace")[-2500:], flush=True)
         try:
             os.kill(pid, 0)
         except ProcessLookupError:

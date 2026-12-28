@@ -4,12 +4,15 @@
 [Unit]
 Description=Persistence Harness: the AI's computer
 BindsTo=ph-root.service
-After=ph-root.service ph-screen.service
+# (after ph-machine.service, which serves its disk: when the VM goes off, the box ends first)
+After=ph-root.service ph-screen.service ph-machine.service
 Requires=ph-screen.service
 
 [Service]
 Type=notify
 NotifyAccess=all
+# (a box that was ended by force leaves this mount behind, and then none begins again)
+ExecStartPre=-/usr/bin/umount --quiet /run/systemd/nspawn/unix-export/ai-computer
 ExecStart=/usr/bin/systemd-nspawn --quiet --keep-unit --register=no --settings=no --boot \
     --directory=/run/persistence-harness-box/root --machine=ai-computer \
     --private-users=720896000:65536 --private-users-ownership=map \

@@ -87,5 +87,7 @@ if [ "${ADMIN:-yes}" != yes ]; then
 fi
 
 apt-get clean
-rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/*.log /var/log/apt/* /root/.bash_history
+rm -rf /var/lib/apt/lists/* /var/cache/apt/*.bin /var/log/apt/* /root/.bash_history
+# (the check of the harness's account reads this one)
+find /var/log -maxdepth 1 -name '*.log' ! -name harness-account.log -delete
 echo finish-done

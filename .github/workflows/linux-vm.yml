@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [box, run]
+        part: [box, run, power]
     name: ${{ matrix.part }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -79,13 +79,18 @@ jobs:
         if: ${{ !cancelled() && matrix.part == 'box' }}
         run: python3 tests/linux_vm/vm.py run 'cd /root/source && PYTHONDONTWRITEBYTECODE=1 /opt/persistence-harness-python/bin/python -W ignore tests/linux_vm/units.py'
       - name: A made-up model server, outside the VM
-        if: matrix.part == 'run'
+        if: matrix.part != 'box'
         run: nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
       - name: A whole run, used through the page
         id: run
         if: matrix.part == 'run'
         timeout-minutes: 25
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py run'
+      - name: A run at work
+        id: short
+        if: matrix.part == 'power'
+        timeout-minutes: 12
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py short'
       - name: SPICE, VNC and the serial console at once
         id: consoles
         timeout-minutes: 6
@@ -109,7 +114,7 @@ jobs:
       - name: The VM is shut down and started again
         id: again
         timeout-minutes: 15
-        if: ${{ !cancelled() && matrix.part == 'run' && steps.run.outcome != 'skipped' }}
+        if: ${{ !cancelled() && matrix.part == 'power' && steps.short.outcome != 'skipped' }}
         run: |
           time python3 tests/linux_vm/vm.py off
           python3 tests/linux_vm/vm.py again
@@ -117,7 +122,7 @@ jobs:
       - name: The power is cut, and comes back
         id: cut
         timeout-minutes: 15
-        if: ${{ !cancelled() && matrix.part == 'run' && steps.again.outcome != 'skipped' }}
+        if: ${{ !cancelled() && matrix.part == 'power' && steps.again.outcome != 'skipped' }}
         run: |
           python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py before-cut'
           python3 tests/linux_vm/vm.py cut
