@@ -304,7 +304,8 @@ def after() -> int:
     gently = host("journalctl -b -1 --no-pager -u ph-app")
     check("the shutdown stopped the run gently before", "stopped gently" in gently, gently[-1500:])
     log = host("cat /var/lib/persistence-harness/data/storage/prepared/*/data/harness-log.txt")
-    check("the run itself says so", "stopped by hand" in log or "stop was asked for" in log, log[-600:])
+    check("the run itself says so, with its computer still there", "made" in log.split("files record: the last round")[-1][:40], log[-900:])
+    check("the network was there when it went on", "Network is unreachable" not in log, log[-900:])
     check("the disk of the AI was closed in order", "power cut" not in host(f"tail -n 3 {paths.MACHINE}/logs/power-cuts.log"),
           host(f"tail -n 3 {paths.MACHINE}/logs/power-cuts.log"))  # fmt: skip
     status, said = page.post("/api/power/stop", {"machine": True})
@@ -326,12 +327,12 @@ def update() -> int:
         done = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=seconds, stdin=subprocess.DEVNULL)
         return done.returncode, (done.stdout + done.stderr).strip()
 
-    runs = [run["id"] for run in page.get("/api/runs")[1]["runs"]]
+    runs = [run["id"] for run in page.plain("/api/runs")[1].get("runs", [])]
     began = time.monotonic()
     code, said = told("cd /root/source && ./install.sh")
     check("the installer runs again, as for an update", code == 0 and "Done" in said, f"{code}, {time.monotonic() - began:.0f} s, {said[-300:]}")
     until(lambda: page.get("/api/app")[0] == 200, 60)
-    check("the runs are still there", runs and runs == [run["id"] for run in page.get("/api/runs")[1]["runs"]], runs)
+    check("the runs are still there", runs and runs == [run["id"] for run in page.plain("/api/runs")[1].get("runs", [])], runs)
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo by-hand-$((4+4))"}}] * 2)
     code, said = told("persistence-harness start")
     check("console: start", code == 0 and until(lambda: answers("by-hand-8"), 240), said)

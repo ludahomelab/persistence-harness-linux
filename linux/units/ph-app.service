@@ -4,7 +4,8 @@
 # anew. When the whole VM goes off, the run is stopped gently first (linux/again.py).
 [Unit]
 Description=Persistence Harness: the page and the runs
-After=dbus.service ph-root.service ph-machine.service network-online.target tailscaled.service time-sync.target
+# (all that a run needs: so it is stopped before any of them when the VM goes off)
+After=dbus.service ph-root.service ph-machine.service ph-box.service ph-screen.service network-online.target tailscaled.service time-sync.target
 Wants=network-online.target
 
 [Service]

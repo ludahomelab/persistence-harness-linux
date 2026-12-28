@@ -17,7 +17,39 @@ There are four kinds of proof here, and they are not worth the same:
 | **Read, not tried** | Taken from the current official pages of Proxmox, Debian, Tailscale and the makers of the viewers. |
 | **Never tested** | Says so below. |
 
-@RESULTS@
+### What passed in the real VM
+
+@COUNT@ checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
+
+| Part | What was shown |
+|---|---|
+| **Screen control** | Pictures of the 1280 x 800 desktop. Every sign typed arrives as meant. Clicks. Firefox opens and draws a page. The AI's keys cannot switch to your consoles. |
+| **A whole run** | Made and started on the page. The first request reached the model after 12 seconds. The AI used its shell with `sudo`, its desktop, the web and its notes, and paused. |
+| **Stop and start** | Stop with its computer, and on again with its files. Emergency stop in 3.8 seconds, with the AI's computer frozen, and on again. The second emergency program by itself. All of it on the page and on the console. |
+| **The model server goes away** | The run waited, and went on by itself when the server was back. |
+| **Off and on** | A shutdown stops the run gently first. After the start it goes on by itself. After a cut of the power too, with its files. A run that you stopped stays stopped. |
+| **An update** | The installer over an existing run: the run was still there and went on. |
+| **The walls** | 20 attempts by the administrator of the box, all refused: the serial port, the disk, the kernel's modules, settings, log, clock and firewall, a network card, a `/proc` of its own, new accounts, and more. No file, program or folder of the harness is visible from the box. |
+| **The network** | The AI reached debian.org. It did not reach the model server, the VM, the router or the VM's own services, neither through the filter nor around it. The filter's own service could not reach them either. |
+| **A greedy AI** | A program that took all memory was ended in the box. 9,000 programs started in a row did not hold up the VM. The harness went on. |
+| **The consoles** | You sign in on `ttyS0` with your password while SPICE and VNC both show the desktop. The AI's account does not exist there. No clipboard program is in the VM. |
+| **A backup** | The guest agent brought both file systems to rest in 0.2 seconds while a run worked, and let them go on. This is what Proxmox asks for in snapshot mode. |
+| **Your other computers** | With a made-up Tailscale: the code works once, a wrong one is refused, another account, the public internet and other websites are refused. Training data is made and downloaded from the laptop. |
+| **The page** | Opened in a real Firefox: every part of it that has words or settings of its own here, with no fault. |
+
+**As a unit:** 115 tests on Debian's own Python, among them the cloud path: over https with a made-up certificate, the key kept private, plain http to the
+internet refused, and a pause at the daily limit. Finding and approving lessons was tested this way only.
+
+**What it needs, as measured:** the VM's disk held 3.6 GB after the installation. While a run works, the harness takes about 2.3 GB of memory (its search model is
+most of it), and the AI's idle desktop 0.25 GB. The installation took about 2 minutes there, on a very fast line.
+
+### What the tests found, and what was repaired
+
+- The AI's disk lost its last files while it was made. It is now made apart and read back.
+- The box could not reach its own web door, so a run waited for ever.
+- After an emergency stop by force, the box did not begin again.
+- A shutdown of the VM ended the run hard, not gently.
+- One greedy program slowed the whole box for minutes.
 
 ## What the AI loses against a VM of its own
 

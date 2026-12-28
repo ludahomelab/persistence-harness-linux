@@ -199,6 +199,14 @@ class GoingOn(unittest.TestCase):
             self.assertTrue(again.FILE.exists())
         self.assertFalse(again.FILE.exists())
 
+    def test_it_waits_for_the_network(self):
+        table = self.data / "route"
+        table.write_text("Iface\tDestination\tGateway\nens18\t0000A8C0\t00000000\n")
+        self.assertFalse(again._has_a_way(table))
+        table.write_text("Iface\tDestination\tGateway\nens18\t00000000\t0100A8C0\n")
+        self.assertTrue(again._has_a_way(table))
+        self.assertFalse(again._has_a_way(self.data / "none"))
+
     def test_only_a_vm_that_goes_off_stops_the_run(self):
         with mock.patch("builtins.print"):
             for said, off in (("running", False), ("degraded", False), ("starting", False), ("stopping", True), ("", True)):

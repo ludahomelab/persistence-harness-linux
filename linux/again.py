@@ -26,6 +26,7 @@ from . import paths
 HERE = Path(__file__).resolve().parents[1]
 FILE = paths.DATA / "host" / "at-work.json"
 SWITCH = "continue_after_restart"
+NETWORK_SECONDS = 60
 SHUTDOWN_SECONDS = 260
 
 
@@ -130,9 +131,34 @@ def goes_off() -> bool:
     return state not in ("running", "degraded", "starting", "initializing")
 
 
+def _has_a_way(table: Path = Path("/proc/net/route")) -> bool:
+    """Whether the VM has a way to other networks. Debian's own network service does not wait for it."""
+    with contextlib.suppress(OSError):
+        return any(line.split()[1:2] == ["00000000"] for line in table.read_text().splitlines()[1:])
+    return False
+
+
+def _being_started() -> bool:
+    """Whether the owner pressed Start in the meantime."""
+    by = (_read() or {}).get("by")
+    if type(by) is not int:
+        return False
+    with contextlib.suppress(OSError):
+        return b"linux.start" in Path(f"/proc/{by}/cmdline").read_bytes()
+    return False
+
+
+def _soon(settings: dict, say) -> None:
+    until = time.monotonic() + NETWORK_SECONDS
+    while not _has_a_way() and time.monotonic() < until:
+        time.sleep(0.5)
+    if not _being_started():
+        go_on(settings, say)
+
+
 def begin(settings: dict, say) -> None:
     """Never holds up the page."""
-    threading.Thread(target=go_on, args=(settings, say), daemon=True).start()
+    threading.Thread(target=_soon, args=(settings, say), daemon=True).start()
 
 
 if __name__ == "__main__":
