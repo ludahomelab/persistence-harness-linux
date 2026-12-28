@@ -10,6 +10,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parents[1]
 APPLY = (
     "test_linux_parts",
+    "test_linux_cloud",
     "test_from_source_window",
     "test_other_account",
     "test_server_address",

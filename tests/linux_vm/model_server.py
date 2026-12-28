@@ -56,6 +56,8 @@ class Mind:
         names = [tool["function"]["name"] for tool in body.get("tools", [])]
         if "connection_check" in names:
             return {"tool": "connection_check", "input": {"value": "ready"}, "check": True}
+        if names == ["check"]:  # (the test of a cloud model, app/cloud_models.py)
+            return {"tool": "check", "input": {"value": "red" if has_picture(body["messages"][-1]) else "ready"}, "check": True}
         if found := re.search(r"The secret word is (\S+)\. Remember", "\n".join(map(text_of, body["messages"]))):
             return {"say": found[1], "check": True}
         if "Which colour" in asked:

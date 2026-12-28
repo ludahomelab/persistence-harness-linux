@@ -79,6 +79,10 @@ jobs:
         id: consoles
         if: ${{ !cancelled() && steps.box.outcome == 'success' }}
         run: python3 tests/linux_vm/outside.py consoles
+      - name: The owner's other computers, with a made-up Tailscale
+        id: devices
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/devices.py'
       - name: What a backup asks of the VM, while a run works
         id: backup
         if: ${{ !cancelled() && steps.run.outcome == 'success' }}

@@ -1,0 +1,94 @@
+# From the Windows version to this one
+
+What was kept, what was changed and what was left out, and why.
+
+It is built on two histories, both kept whole in this repository: the live Windows version (`38155dc`, pull request
+21) and the Mac port (`f58552c`). They were merged in `c890cec`. Everything after that is the Linux version.
+
+## In one look
+
+| Part | Windows | Here |
+|---|---|---|
+| The model | on the PC, or another machine, or the cloud | another machine or the cloud |
+| The AI's computer | a virtual machine with its own kernel | a closed box in the same VM, with its own Debian |
+| The AI's admin rights | full | `sudo` inside the box, but no kernel, network or device control |
+| Screen, mouse, keyboard | through QEMU, 1280 x 800 | through the VM's own screen, 1280 x 800 |
+| Seeing the AI's desktop | on the page | on the page, and in Proxmox (SPICE, noVNC) |
+| The page | a window on the PC | from your other computers, through Tailscale |
+| Starting | you, by the icon | with the VM; a run that was at work goes on |
+| Keys | Windows' protected storage | sealed files that only the harness's account can read |
+
+## Kept as it is
+
+These are the same files, so their repairs and tests hold here too:
+
+- The run itself: contexts, notes, memory, archive, recall, journal, messages, files, checkpoints, statistics, health, alerts.
+- The page: every page but those named under "Left out".
+- The web filter with its limits and its list of what it refuses.
+- The supervisor of the AI's computer, its log and its checks, and the way the desktop is used.
+- The connection to a model by its address and key, with the test of its context size (pull requests 14 and 17).
+- The cloud path, with prices, the daily limit of 5 dollars and the pause at the limit.
+- **Training data and lessons** (18 to 21), with the last repair of the Approve button.
+- Remote access through Tailscale, with codes, "Allow", and one more account (16).
+- The recipe of the AI's desktop, `vm/build/setup.sh`: the same Xfce, Firefox, fonts and account.
+
+## Changed
+
+- **The hardware layer.** `linux/guest.py` stands where QEMU stood and speaks its language. `linux/rootd.py` is the one small part
+  with root's rights. [DESIGN.md](DESIGN.md) has the picture.
+- **Who is who.** Windows asks "is this program of the same Windows user?" in many places. Linux asks the kernel for the account
+  of a connection (`linux/neighbours.py`) and of a folder (`linux/private.py`).
+- **Training data and lessons on your other computers.** On Windows they are for the PC only. Nobody sits at this VM: its screen is
+  the AI's. So here the devices that you let in may make and download them. View-only links still may not.
+- **After a restart** a run goes on by itself (`linux/again.py`). On Windows you press Start.
+- **Quit** became **Restart the program**, because the page has to be there again without you.
+- **Emergency stop** freezes the whole box in one step, at the kernel, before anything else is ended. There is a second one,
+  `linux/emergency.py`, that needs nothing of the harness.
+- **What the AI is told about its computer** (`descriptions/`): that it is a Debian in a container that shares the kernel, and what
+  does not work there. Telling it that it had a whole virtual machine would not be true.
+- **The page's words.** "PC", "Windows", "icon beside the clock" are put right as the page is handed out (`linux/words.py`). The files
+  stay the same as on Windows, so a later repair there can be merged here.
+- **Python 3.13** from Debian instead of 3.14.
+- **Its folders** follow Linux: the program in `/opt/persistence-harness`, everything of yours in `/var/lib/persistence-harness`.
+
+## Left out
+
+| What | Why |
+|---|---|
+| Night mode (4) | You asked for it. It is about sharing one graphics card with games. |
+| Engines and model files on this machine (3, 6, 7, 12, 13): llama.cpp, Strata, NemoChonk, "Add your own model" | The model runs elsewhere. The VM has no graphics card. |
+| "Add from Strata" on the same PC | Use "Add by address" with the other computer's address. |
+| ChatGPT plan and Claude Code sign-in | Both open a browser on the program's own computer. Use a key. |
+| Dictation | Its speech program is made for Windows. Your own keyboard's dictation works in the page. |
+| The window, the taskbar button, the icon (8 to 11, 15) | There is no desktop of yours in the VM. |
+| "Keep the PC awake" | A VM does not go to sleep. |
+| Looking for new versions | It would offer the Windows installer. |
+| The setup pages | `install.sh` does all of it. |
+| The checks for QEMU crashes under Windows (parts of 1 and 5) | There is no QEMU inside. |
+
+## What had to be repaired on Windows, and how it stands here
+
+I read every merged change for what it says about real use:
+
+- **Windows' hypervisor crashed the AI's machine** (part of 1). Cannot happen here in that form: nothing is virtualised inside the VM.
+- **Night mode stopped its own run** (4). Left out.
+- **Servers that name their context size differently, such as oMLX and vLLM** (17). The repair is in, and the made-up server of the
+  tests names its size.
+- **A model server on another PC** (14). This is the normal case here, and it is tested from another machine.
+- **A blank page for another Tailscale account** (16). The repair is in, and tested. The account is named on the console here.
+- **Lost clicks on Approve** (21), **Details closing by themselves** (7). In the page's own files, which are the same.
+- **Copies of Strata that vanished with its updates** (13). Does not apply.
+
+## From the Mac port
+
+Used: `harness/unix_runtime.py` (files, locks, sealed keys, processes, time since start), and the many places where the Mac port already
+asked "is this Windows?". **Not used:** its sandbox for commands (`harness/sandbox_*.py`). It gives the AI no desktop, no admin rights and no
+computer of its own, and it rests on a Mac program. **Not used:** its scripts in `macos/`. They stay in the repository, untouched.
+
+## The tests that came along
+
+Six of the twelve test files apply and pass, on Debian's own Python. The other six are for parts that are left out: the crash detection of
+QEMU under Windows, the choice of a local engine, NemoChonk, Windows' folder dialog, and night mode (two files). They stay in the repository,
+unchanged, and are not counted here. `python3 tests/linux_vm/units.py` runs those that apply, with the new ones.
+
+Two tests said "training data is refused to every other device". They still do, for Windows. A new test beside each says what holds here.
