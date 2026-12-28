@@ -323,7 +323,9 @@ def home() -> None:
         page.post("/api/training/make", {"first": None, "last": None, "every_model": True, "messages": False, "peer": peers})
         made = until(lambda: n if (n := page.get("/api/training")[1]["made"])["state"] in ("ready", "failed") else None, 90) or {}
         file = Path(f"/var/lib/persistence-harness/training-{peers}.zip")
-        page.save(f"/api/training/download?number={made.get('number')}", str(file))
+        status = page.save(f"/api/training/download?number={made.get('number')}", str(file))
+        if not check("training data is made and downloaded", zipfile.is_zipfile(file), f"{json.dumps(made)} {status} {file.read_bytes()[:300]}"):
+            continue
         with zipfile.ZipFile(file) as held:
             whole = {name: held.read(name).decode() for name in held.namelist()}
         file.unlink()
