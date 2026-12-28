@@ -176,6 +176,15 @@ def connect(given) -> int:
     return 0
 
 
+def account(given) -> int:
+    """One more Tailscale account whose devices may ask to connect: changed only here."""
+    if given.none or given.name:
+        owner("/api/remote/account", "POST", {"login": given.name or ""})
+    also = owner("/api/remote").get("also")
+    say(f"Devices of {also} may ask to connect, too." if also else "Only devices of this VM's own Tailscale account may ask to connect.")
+    return 0
+
+
 def _chosen() -> Path:
     """The run whose page is open."""
     done = subprocess.run([str(PYTHON), "-B", "-m", "linux.chosen"], cwd=paths.CODE, capture_output=True,
@@ -287,6 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     told = (
         ("status", status, "how everything stands"),
         ("connect", connect, "the page's address, and a code for one more device"),
+        ("account", account, "one more Tailscale account whose devices may ask to connect"),
         ("start", start, "start the run that is open"),
         ("stop", stop, "stop the run gently, and shut its computer down"),
         ("emergency-stop", emergency, "stop everything at once"),
@@ -304,6 +314,9 @@ def main(argv: list[str] | None = None) -> int:
         if name == "uninstall":
             one.add_argument("--with-my-runs", action="store_true", help="also delete every run")
             one.add_argument("--yes", action="store_true")
+        if name == "account":
+            one.add_argument("name", nargs="?", help="as Tailscale shows it, such as name@example.com")
+            one.add_argument("--none", action="store_true", help="take it away again")
         if name == "connect":
             one.add_argument("--wait", action="store_true", help="wait until the device is in")
     given = parser.parse_args(argv)

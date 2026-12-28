@@ -15,8 +15,8 @@ Environment=PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
 ExecStart=/opt/persistence-harness-python/bin/python -B -m app.host --data /var/lib/persistence-harness/data
 ExecStop=-/opt/persistence-harness-python/bin/python -B -m linux.again shutdown
 SuccessExitStatus=0 5
-RestartForceExitStatus=5
-Restart=on-failure
+# ("Restart" on the page ends the program, and here is what starts it again. `systemctl stop` does not.)
+Restart=always
 RestartSec=5
 KillMode=process
 TimeoutStopSec=300

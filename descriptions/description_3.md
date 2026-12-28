@@ -62,7 +62,9 @@ It ends early when {d2_wait_ends}.
 [vm] Your machine keeps running during a pause.
 
 [vm] # Your machine
-[linux_vm] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
+[linux_vm_own] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
+[linux_box] Your machine is a Debian system in a container on that same computer, with a desktop, a shell and a web browser.
+[linux_box] It shares that computer's kernel, so what needs the kernel itself does not work on it: its modules, network settings and clock, and containers or virtual machines of its own.
 [sandbox] Your machine is a confined workspace on this Mac, with a shell, a browser and a way to the web. It is not a virtual machine, and it has no desktop of its own.
 [vm_mailbox] You, the archive and the mailbox run outside it.
 [vm_no_mailbox] You and the archive run outside it.

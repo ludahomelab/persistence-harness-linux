@@ -56,6 +56,10 @@ from ui.server import (
 )
 from ui.transition import PROGRESS, STOPS
 
+vm_words = None
+if sys.platform == "linux":  # (the page's words for a program that lives in a VM)
+    from linux import words as vm_words
+
 KEY_HEADER = "X-Host-Key"
 COOKIE = "app_key"
 OWN = "/host/"
@@ -386,10 +390,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _json(self, value, status: int = HTTPStatus.OK, extra=()) -> None:
+        value = vm_words.of_an_answer(value) if vm_words else value
         self._answer(status, json.dumps(value).encode(), JSON, extra)
 
-    def _words(self, status: int, title: str, words: str, extra=()) -> None:
-        body = CLOSED_PAGE % (html.escape(title), html.escape(words))
+    def _words(self, status: int, title: str, said: str, extra=()) -> None:
+        if vm_words:
+            title, said = vm_words.of_the_page(title), vm_words.of_the_page(said)
+        body = CLOSED_PAGE % (html.escape(title), html.escape(said))
         extra = {"Content-Security-Policy": CLOSED_CSP, **dict(extra)}
         self._answer(status, body.encode(), HTML, extra)
 
@@ -550,7 +557,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._no_key()
         if path in WAITING:
             file = STATIC / path.rpartition("/")[2]
-            return self._answer(HTTPStatus.OK, file.read_bytes(), WAITING[path])
+            body = file.read_bytes()
+            body = vm_words.of_a_file(file.name, body) if vm_words else body
+            return self._answer(HTTPStatus.OK, body, WAITING[path])
         return self._answer(*howto.answer(path))
 
     def _hosted(self) -> None:
@@ -674,6 +683,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(said)
             if path == "/":
                 page = (STATIC / "waiting.html").read_text("utf-8")
+                page = vm_words.of_the_page(page) if vm_words else page
                 page = page.replace("{{WORDS}}", html.escape(words))
                 page = page.replace("{{KEY}}", self.server.page_key)
                 page = page.replace("{{LATE}}", "yes" if late or self.server.late() else "")

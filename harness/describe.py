@@ -128,6 +128,10 @@ def render(
         "vm": vm,
         "sandbox": s.world == "sandbox",
         "linux_vm": vm and s.world != "sandbox",
+        # (docs/DESIGN.md: on Linux the machine is a box beside the harness, on the same kernel)
+        "linux_box": vm and s.world != "sandbox" and sys.platform == "linux",
+        "linux_vm_own": vm and s.world != "sandbox" and sys.platform != "linux",
+        "vm_own": vm and not (s.world != "sandbox" and sys.platform == "linux"),
 
         "new_names": s.new_names,
         "long_pause": s.turnover_before_sleep_over_seconds is not None,

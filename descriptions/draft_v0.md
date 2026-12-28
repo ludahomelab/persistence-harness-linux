@@ -118,7 +118,9 @@ A pause lasts at most {max_pause}.
 [old_vm] Your machine keeps running the whole time.
 [short_vm] Your machine keeps running between replies and during a pause.
 
-[vm] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
+[vm_own] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
+[linux_box] Your machine is a Debian system in a container on that same computer, with a desktop, a shell and a web browser.
+[linux_box] It shares that computer's kernel, so what needs the kernel itself does not work on it: its modules, network settings and clock, and containers or virtual machines of its own.
 [vm_mailbox] You yourself run outside it, and so do the harness, the archive and the mailbox.
 [vm_no_mailbox] You yourself run outside it, and so do the harness and the archive.
 [vm_plain] shell runs commands on it; web_search (through {search_site} by default) and {t_read_page} reach the web from it; {t_desktop} takes a screenshot of its screen, or clicks, moves the pointer, scrolls, types or presses keys on it.

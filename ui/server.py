@@ -103,6 +103,10 @@ from .screen import ScreenUnavailable
 from .text import to_json
 from .transition import STOP_MODEL, Transition
 
+LINUX = sys.platform == "linux"
+if LINUX:  # (the page's words for a program that lives in a VM)
+    from linux import words
+
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
 STATIC = Path(__file__).resolve().parent / "static"
@@ -263,6 +267,8 @@ OFFLINE_PAGE = (CLOSED_PAGE % (
     "<p>Check that the PC is on and that Tailscale is on, here and there.</p>"
     '<p><a href="/">Try again</a>',
 )).replace(CLOSED_STYLE, OFFLINE_STYLE).replace("<title>", '<meta http-equiv="refresh" content="15"><title>')
+if LINUX:
+    OFFLINE_PAGE = words.of_the_page(OFFLINE_PAGE)
 OFFLINE_CSP = CSP.replace("style-src 'self'", "style-src 'sha256-"
                           + base64.b64encode(hashlib.sha256(OFFLINE_STYLE.encode()).digest()).decode() + "'")
 
@@ -987,6 +993,7 @@ class Handler(BaseHTTPRequestHandler):
         return marks
 
     def _json(self, value: Any, status: int = 200, extra: Optional[dict[str, str]] = None) -> None:
+        value = words.of_an_answer(value) if LINUX else value
         self._send(status, to_json(value), "application/json; charset=utf-8", extra)
 
     def _refuse(self, status: int, why: str, **more) -> None:
@@ -1221,7 +1228,7 @@ class Handler(BaseHTTPRequestHandler):
             if application.of(self.server.life):
                 result["help"] = True
             if device := self._from_afar():
-                result |= {"afar": True, "device": device}
+                result |= {"afar": True, "device": device, "in_vm": LINUX}
                 if app := application.of(self.server.life):
                     result["app_version"] = app.version
         return self._json(result)
@@ -1781,6 +1788,8 @@ class Handler(BaseHTTPRequestHandler):
     def _page(self) -> None:
         name = "view.html" if self._view else "index.html"
         html = (STATIC / name).read_text(encoding="utf-8")
+        if LINUX:
+            html = words.of_the_page(html)
         server = self.server
         for mark, value in (
             ("TOKEN", "" if self._view else server.token),
@@ -1795,6 +1804,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _worker(self) -> None:
         body = (STATIC / "sw.js").read_text(encoding="utf-8")
+        body = words.of_the_page(body) if LINUX else body
         body = body.replace('"{{PAGE}}"', json.dumps(OFFLINE_PAGE)).replace('"{{CSP}}"', json.dumps(OFFLINE_CSP))
         self._send(200, body.encode("utf-8"), "text/javascript; charset=utf-8")
 
@@ -1802,6 +1812,8 @@ class Handler(BaseHTTPRequestHandler):
         if name not in STATIC_FILES:
             return self._refuse(404, "there is nothing here")
         body = (STATIC / name).read_bytes()
+        if LINUX:
+            body = words.of_a_file(name, body)
         if name.endswith(".webmanifest"):
             body = _named(body.decode("utf-8"), lambda value: json.dumps(value)[1:-1]).encode("utf-8")
         self._send(200, body, STATIC_FILES[name])
@@ -1870,9 +1882,15 @@ class Handler(BaseHTTPRequestHandler):
         return (
             self._known
             and not self._view
-            and application.DEVICE_HEADER not in self.headers
+            and (application.DEVICE_HEADER not in self.headers or self._no_screen_of_its_own())
             and run_choices.at_this_pc(self)
         )
+
+    @staticmethod
+    def _no_screen_of_its_own() -> bool:
+        """In a VM nobody sits at "the PC": its screen is the AI's. There the owner's own devices, each
+        let in with a code, are where the owner is."""
+        return LINUX
 
     def _training_request(self, path: str, given: dict) -> None:
         """The run's own text as training data: only for the owner at this PC."""

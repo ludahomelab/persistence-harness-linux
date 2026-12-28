@@ -7,10 +7,11 @@ import json
 import time
 import unittest
 import zipfile
+from unittest import mock
 
 from harness import archive as A
 from harness.details import training
-from ui import access, identity
+from ui import access, identity, server
 from ui.application import DEVICE_HEADER
 from ui.life import Life
 from ui.server import start_in_thread
@@ -406,6 +407,7 @@ class AtThePc(Case):
         self.assertEqual(counts["contexts"], 1)
         self.assertEqual(self.run_.db.execute("SELECT COUNT(*) FROM contexts").fetchone()[0], 2)
 
+    @mock.patch.object(server, "LINUX", False)
     def test_another_device_is_refused(self):
         given = {"first": None, "last": None, "every_model": False, "messages": False}
         ready = self.made()["number"]
@@ -423,6 +425,14 @@ class AtThePc(Case):
                     self.assertNotIn(b"made", said.replace(b"be made", b""))
         self.assertEqual(self.ask("/api/training", key=False)[0], 403)
         self.assertEqual(self.ask(f"/api/training/download?number={ready}")[0], 200)
+
+    @mock.patch.object(server, "LINUX", True)
+    def test_in_a_vm_the_owners_own_devices_are_where_the_owner_is(self):
+        ready = self.made()["number"]
+        for path in ("/api/training", f"/api/training/download?number={ready}"):
+            self.assertEqual(self.ask(path, None, **{DEVICE_HEADER: "Laptop"})[0], 200, path)
+            for asks in ({"X-Forwarded-For": "100.64.0.9"}, {"site": None}, {"key": False}):
+                self.assertEqual(self.ask(path, None, **{DEVICE_HEADER: "Laptop"}, **asks)[0], 403, path)
 
     def test_never_for_view_only_and_only_for_the_shown_run(self):
         for path in ("/api/training", "/api/training/make", "/api/training/cancel", "/api/training/download"):

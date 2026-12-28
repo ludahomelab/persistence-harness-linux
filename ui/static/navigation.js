@@ -209,8 +209,8 @@ const OFFERED = {
   models: () => hasRuns(),
   bookmarks: () => !!S.info.bookmarks,
   egress: () => S.info.live && S.info.world === "vm",
-  // (only at the PC: the PC gives it to no other device)
-  training: () => !S.info.afar,
+  // (only at the PC: the PC gives it to no other device. In a VM nobody sits at the PC, so there it does)
+  training: () => !S.info.afar || !!S.info.in_vm,
   compare: () => hasRuns(),
   folder: () => !!S.info.app,
   help: () => !!S.info.help,

@@ -43,7 +43,7 @@ from ui.application import DEVICE_HEADER
 
 from . import devices as devices_
 from . import remote
-from .front import HTML, OWN, Front, Handler, _connected_by
+from .front import HTML, OWN, Front, Handler, _connected_by, vm_words
 
 COOKIE = "__Host-app_device"
 COOKIE_SECONDS = 400 * 86400
@@ -436,7 +436,8 @@ class RemoteHandler(Handler):
             return partial(self._pair_page, ended)
         if self.command == "GET" and path in UNKNOWN:
             file, kind = UNKNOWN[path]
-            return lambda: self._answer(HTTPStatus.OK, file.read_bytes(), kind)
+            said = vm_words.of_a_file if vm_words else lambda _name, body: body
+            return lambda: self._answer(HTTPStatus.OK, said(file.name, file.read_bytes()), kind)
         if asked == ("POST", PAIR):
             return self._pair
         if path == ASK:
@@ -447,7 +448,9 @@ class RemoteHandler(Handler):
     def _pair_page(self, ended: dict[str, str]) -> None:
         kind = access.device_of(self.headers.get("User-Agent", "")).partition(",")[0]
         name = "" if kind == "Unknown device" else kind
-        page = (STATIC / "pair.html").read_text("utf-8").replace("{{NAME}}", html.escape(name))
+        page = (STATIC / "pair.html").read_text("utf-8")
+        page = vm_words.of_the_page(page) if vm_words else page
+        page = page.replace("{{NAME}}", html.escape(name))
         self._answer(HTTPStatus.OK, page.encode(), HTML, ended)
 
     def _ask(self) -> None:

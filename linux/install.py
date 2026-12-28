@@ -64,6 +64,10 @@ def check() -> None:
         raise InstallError("This needs a 64-bit PC processor. Nothing was changed.")
     if not Path("/sys/fs/cgroup/cgroup.controllers").exists():
         raise InstallError("This needs Debian's normal way of grouping processes (cgroup 2).")
+    shared = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status}", "spice-vdagent"], capture_output=True, text=True)
+    if shared.stdout.strip() == "installed":
+        raise InstallError("The package spice-vdagent is installed. It would share your clipboard with the AI and could "
+                           "resize its screen. Remove it with: sudo apt purge spice-vdagent   Then run this again.")  # fmt: skip
 
 
 def apt() -> None:

@@ -16,7 +16,7 @@ from unittest import mock
 from harness import lessons as L
 from harness.endpoint import EndpointModel
 from harness.life_folder import LifeLock
-from ui import access, identity, lessons
+from ui import access, identity, lessons, server
 from ui.application import DEVICE_HEADER
 from ui.life import Life
 from ui.server import start_in_thread
@@ -355,6 +355,11 @@ class OnThePage(unittest.TestCase):
         self.until("done")
         self.assertEqual(len(self.model.asked), 4)
 
+    @mock.patch.object(server, "LINUX", True)
+    def test_in_a_vm_the_owners_own_devices_are_where_the_owner_is(self):
+        self.assertEqual(self.ask("/api/training/lessons", None, **{DEVICE_HEADER: "Laptop"})[0], 200)
+
+    @mock.patch.object(server, "LINUX", False)
     def test_another_device_is_refused(self):
         for path in (*lessons.READS, *lessons.WRITES):
             with self.subTest(path):

@@ -1,0 +1,217 @@
+"""The Linux version's own parts, as far as they can be tried without root and without a box. The rest is tried in a
+real Debian 13 virtual machine (tests/linux_vm). All data here is made up."""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+LINUX = sys.platform == "linux"
+if LINUX:
+    from linux import again, app_side, cli, neighbours, private, signing, words
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Refused(Exception):
+    pass
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class Words(unittest.TestCase):
+    """The page's words are changed as it is handed out, so the files must hold what is looked for."""
+
+    def test_every_sentence_is_there(self):
+        from app import away, devices, entry
+
+        pages = [*(ROOT / "ui" / "static").glob("*"), *(ROOT / "app" / "static").glob("*")]
+        there = [f.read_text("utf-8") for f in pages if f.suffix in (".js", ".html")]
+        there += [*entry.NOT_LET_IN, *entry.USE_THE_WINDOW, away.NOT_ASKED, devices.WRONG]
+        for old, _ in words.SENTENCES:
+            self.assertTrue(any(old in text for text in there), old)
+
+    def test_the_program_text_stays_a_program(self):
+        node = next((p for p in ("/usr/bin/node", "/opt/node22/bin/node", "/usr/local/bin/node") if Path(p).exists()), None)
+        if not node:
+            self.skipTest("Node is not here to read it")
+        with tempfile.TemporaryDirectory() as folder:
+            for file in [*(ROOT / "ui" / "static").glob("*.js"), *(ROOT / "app" / "static").glob("*.js")]:
+                changed = Path(folder, file.name)
+                changed.write_bytes(words.of_a_file(file.name, file.read_bytes()))
+                done = subprocess.run([node, "--check", changed], capture_output=True, text=True, check=False)
+                self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_refusal_is_put_right_and_the_run_s_text_is_not(self):
+        said = words.of_an_answer({"error": "Not on this PC.", "text": "I have a PC."})
+        self.assertEqual(said, {"error": "Not in this VM.", "text": "I have a PC."})
+
+    def test_the_help_names_nothing_that_is_not_here(self):
+        text = (ROOT / "app" / "docs" / "HOW-TO-LINUX.md").read_text("utf-8")
+        for not_here in ("Start menu", "beside the clock", "PowerShell", "PC"):
+            self.assertNotIn(not_here, text)
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class WhoAsks(unittest.TestCase):
+    def test_a_connection_of_this_account_and_of_nobody(self):
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            to = server.getsockname()[1]
+            with socket.create_connection(("127.0.0.1", to)) as line:
+                port = line.getsockname()[1]
+                self.assertEqual(neighbours.account_of(port, to), os.geteuid())
+                self.assertTrue(neighbours.Neighbours().ours(port, to))
+        self.assertIsNone(neighbours.account_of(1, 2))
+        self.assertFalse(neighbours.Neighbours().ours(1, 2))
+        self.assertFalse(neighbours.Service().made(1, 2))
+
+    def test_the_table_is_read_as_the_kernel_writes_it(self):
+        row = "   0: 0100007F:C001 0100007F:BA0E {} 00000000:00000000 00:00000000 00000000 {:>5}        0 1 1 0 20 0 0 10 -1\n"
+        head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+        with tempfile.TemporaryDirectory() as folder:
+            table = Path(folder, "tcp")
+            table.write_text(head + row.format("01", 0))
+            self.assertTrue(neighbours.Service(table).made(0xC001, 0xBA0E))
+            table.write_text(head + row.format("01", 1000))
+            self.assertFalse(neighbours.Service(table).made(0xC001, 0xBA0E))
+            table.write_text(head + row.format("06", 0))  # (one that ended already)
+            self.assertFalse(neighbours.Service(table).made(0xC001, 0xBA0E))
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class Folders(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+
+    def test_a_new_one_is_closed(self):
+        made = private.private_folder(self.folder / "a" / "b", Refused)
+        self.assertEqual(made.stat().st_mode & 0o777, 0o700)
+
+    def test_a_link_an_open_one_and_the_whole_disk_are_refused(self):
+        (self.folder / "real").mkdir()
+        (self.folder / "link").symlink_to(self.folder / "real")
+        wide = self.folder / "wide"
+        wide.mkdir()
+        (wide / "something").touch()
+        wide.chmod(0o777)
+        for path in (self.folder / "link", wide, Path("/")):
+            with self.assertRaises(Refused):
+                private.private_folder(path, Refused)
+        self.assertEqual(wide.stat().st_mode & 0o777, 0o777)
+
+
+@unittest.skipUnless(LINUX and Path("/usr/bin/openssl").exists(), "for Linux, with openssl")
+class Signatures(unittest.TestCase):
+    def test_a_signature_fits_its_key(self):
+        import hashlib
+
+        key, digest = signing.new(), hashlib.sha256(b"made up").digest()
+        said = signing.sign(key, digest)
+        self.assertEqual((len(key), len(said)), (104, 64))
+
+        def whole(number: bytes) -> bytes:
+            number = number.lstrip(b"\0")
+            number = b"\0" + number if number[0] & 0x80 else number
+            return b"\x02" + bytes([len(number)]) + number
+
+        inside = whole(said[:32]) + whole(said[32:])
+        public = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200") + b"\x04" + key[8:72]
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "sig").write_bytes(b"\x30" + bytes([len(inside)]) + inside)
+            Path(folder, "pub").write_bytes(public)
+            Path(folder, "digest").write_bytes(digest)
+            done = subprocess.run(
+                ["/usr/bin/openssl", "pkeyutl", "-verify", "-pubin", "-keyform", "DER", "-inkey", "pub", "-sigfile", "sig", "-in", "digest"],
+                cwd=folder, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class GoingOn(unittest.TestCase):
+    """After a restart: only what was at work, and only if nobody stopped it since."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.data = Path(temp.name)
+        self.said, self.started = [], []
+        self.counts, self.running = "3.0.0.abcdef01", False
+        for what in (
+            mock.patch.object(again, "FILE", self.data / "host" / "at-work.json"),
+            mock.patch.object(again.paths, "DATA", self.data),
+            mock.patch.object(again, "life_settings", lambda life: mock.Mock(lock_path=life / "lock")),
+            mock.patch.object(again, "harness_running", lambda _path: self.running),
+            mock.patch.object(again, "_counts", lambda _life: self.counts),
+            mock.patch.object(again.subprocess, "Popen", lambda argv, **_more: self.started.append(argv)),
+        ):
+            what.start()
+            self.addCleanup(what.stop)
+
+    def cut(self):
+        """A run was at work, and the power went."""
+        again._write({"life": str(self.data / "life"), "counts": self.counts, "by": 1})
+
+    def test_nothing_was_at_work(self):
+        again.go_on({}, self.said.append)
+        self.assertEqual((self.started, self.said), ([], []))
+
+    def test_after_a_power_cut_it_goes_on_once(self):
+        self.cut()
+        again.go_on({}, self.said.append)
+        again.go_on({}, self.said.append)
+        self.assertEqual(len(self.started), 1)
+        self.assertIn(str(self.data / "life"), self.started[0])
+
+    def test_what_was_stopped_stays_stopped(self):
+        self.cut()
+        self.counts = "3.1.0.abcdef01"
+        again.go_on({}, self.said.append)
+        self.assertEqual(self.started, [])
+
+    def test_switched_off(self):
+        self.cut()
+        again.go_on({again.SWITCH: False}, self.said.append)
+        self.assertEqual(self.started, [])
+        self.assertFalse(again.FILE.exists())
+
+    def test_one_that_never_ended_is_left_alone(self):
+        self.cut()
+        self.running = True
+        again.go_on({}, self.said.append)
+        self.assertEqual(self.started, [])
+        self.assertTrue(again.FILE.exists())
+
+    def test_one_that_ended_by_itself_is_not_noted_any_more(self):
+        with again.at_work(self.data / "life", self.counts):
+            self.assertTrue(again.FILE.exists())
+        self.assertFalse(again.FILE.exists())
+
+    def test_a_damaged_note_starts_nothing(self):
+        again.FILE.parent.mkdir()
+        for text in ("", "[]", '{"life": 1}', json.dumps({"life": "x"})):
+            again.FILE.write_text(text)
+            again.go_on({}, self.said.append)
+        self.assertEqual(self.started, [])
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class NotHere(unittest.TestCase):
+    def test_what_is_left_out_says_so(self):
+        told = app_side.Dictation()
+        self.assertIn("not_here", told.answer("GET", "/api/dictation")[1])
+        self.assertEqual(int(told.answer("POST", "/api/dictation/add", {})[0]), 409)
+        product = app_side.allowed({"name": "x", "chatgpt_plan": True, "claude_code": True, "update_address": "y"})
+        self.assertEqual((product["chatgpt_plan"], product["claude_code"], product["update_address"]), (False, False, ""))
+
+    def test_the_command_asks_for_sudo(self):
+        with mock.patch.object(cli.os, "geteuid", lambda: 1000), mock.patch.object(cli.sys, "stderr"):
+            self.assertEqual(cli.main(["status"]), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
