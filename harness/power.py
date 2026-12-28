@@ -159,6 +159,8 @@ LIFE_MARK_GIVE_UP_SECONDS = 10.0
 PENDING_MARK = "life-mark-pending.json"
 MACHINE_STOP_SECONDS = 240
 PYTHON_PROGRAMS = ("python.exe", "pythonw.exe", "python", "python3", "Python")
+if sys.platform == "linux":  # (/proc names the file itself, python3.13, not the link to it)
+    PYTHON_PROGRAMS += (os.path.basename(os.path.realpath(sys.executable)),)
 TUNNEL_MARK = "127.0.0.1:3128:127.0.0.1:"
 
 
@@ -166,6 +168,11 @@ MACHINE_ROOT = VM_RUN.parent
 SSH_PORT = place.HERE.ssh_port or EARLIER_SSH_PORT
 QEMU_PROGRAM = "qemu-system-x86_64.exe"
 QEMU_GLOB = "qemu-*/" + QEMU_PROGRAM
+VM_PYTHON, QEMU_FOLDER = "python.exe", "qemu-11.1.0"
+if sys.platform == "linux":
+    # There the AI's computer is a box, and linux/guest.py stands in QEMU's place.
+    QEMU_PROGRAM, QEMU_FOLDER, VM_PYTHON = "ai-computer", "box-linux", "python3"
+    QEMU_GLOB = "box-*/" + QEMU_PROGRAM
 
 
 
@@ -727,8 +734,8 @@ class VmPaths:
         found = sorted(root.glob(QEMU_GLOB)) if root.is_dir() else []
         return cls(
             root,
-            root / "egress-python" / "python.exe",
-            found[-1] if found else root / "qemu-11.1.0" / QEMU_PROGRAM,
+            root / "egress-python" / VM_PYTHON,
+            found[-1] if found else root / QEMU_FOLDER / QEMU_PROGRAM,
             PROJECT / "vm" if mine else None,
             SSH_PORT,
         )
@@ -942,11 +949,20 @@ def _qmp_any(vm: VmPaths, *commands: str) -> tuple[Optional[list], str]:
     return None, "; ".join(why)
 
 
+def vm_script_command(script: Path, *args: str) -> list[str]:
+    """One of the machine's scripts (start, stop, snapshot) with its arguments. On Linux
+    linux/machine.py does what they do, and takes the same arguments."""
+    if sys.platform == "linux":
+        return [sys.executable, "-m", "linux.machine", script.stem, *args]
+    return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), *args]
+
+
 def run_vm_script(script: Path, timeout: float, *args: str) -> tuple[int, str]:
     """Run one of the machine's PowerShell scripts; its exit code and output."""
     try:
         done = subprocess.run(
-            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), *args],
+            vm_script_command(script, *args),
+            cwd=PROJECT,
             capture_output=True,
             text=True,
             errors="replace",
@@ -1021,6 +1037,8 @@ def _process_rows(names: Sequence[str], where: str = "") -> Optional[list[dict]]
     processes that filter takes), as Windows lists them (ProcessId, ExecutablePath,
     CommandLine); None when they could not be listed (a timeout, an error, output that
     cannot be read): not known, never "none"."""
+    if sys.platform == "linux":
+        return _linux_rows(names, where)
 
 
     script = (
@@ -1051,6 +1069,22 @@ def _process_rows(names: Sequence[str], where: str = "") -> Optional[list[dict]]
             return None
         return _observed_rows(rows, before) if names else rows
     except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+        return None
+
+
+def _linux_rows(names: Sequence[str], where: str) -> Optional[list[dict]]:
+    from linux import processes
+
+    try:
+        if where:
+            return processes.rows(pid=int(where.removeprefix("ProcessId=")))
+        before = {
+            row["ProcessId"]: who
+            for row in processes.rows(names)
+            if row["ProcessId"] != os.getpid() and (who := identity(row["ProcessId"]))
+        }
+        return _observed_rows(processes.rows(names), before)
+    except (OSError, ValueError):
         return None
 
 
@@ -1932,6 +1966,10 @@ def tcp_sockets() -> list[tuple[str, int, int]]:
 def processes_named(program: str, parents: bool = False) -> list:
     """The ids of the processes running a program of this file name (as Windows lists
     them); with `parents`, (id, parent's id) pairs. OSError when the list cannot be read."""
+    if sys.platform == "linux":
+        from linux.processes import named as linux_named
+
+        return linux_named(program, parents)
     if sys.platform != "win32":
         from .unix_runtime import processes_named as unix_named
 

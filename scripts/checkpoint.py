@@ -408,6 +408,8 @@ def _verify_test_scripts(s: Settings, vm: Path, disk: str) -> None:
 
 def snapshot_command(vm: Path, *args: str) -> list[str]:
     """vm\\snapshot.ps1 as its own help gives it, run by Windows PowerShell."""
+    if sys.platform == "linux":
+        return [sys.executable, "-m", "linux.machine", "snapshot", *args]
     return ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
             "-File", str(vm / "snapshot.ps1"), *args]
 

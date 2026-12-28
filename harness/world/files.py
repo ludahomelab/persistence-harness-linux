@@ -416,7 +416,10 @@ class ShellFiles:
         """The machine's file system held still for a copy of its disk (disk_hold.DiskHold). Where
         that cannot be done (`held` False), what was written so far is at least on the disk.
         `look()` is asked while the machine is waited for, and may raise."""
-        from .disk_hold import DiskHold
+        if sys.platform == "linux":
+            from linux.disk_hold import DiskHold
+        else:
+            from .disk_hold import DiskHold
 
         hold = DiskHold(self.shell, look)
         if not hold.held:

@@ -1,7 +1,7 @@
 # The harness's side of the AI's computer: its supervisor, the program that holds the box, the web
 # filter (vm/egress_proxy.py) and its tunnel. They are the AI's only way out, so this whole group may
 # reach the internet and nothing of the home network: the filter says so in its own rules, and here
-# the kernel says so once more. The installer adds the name server (wall.conf beside this file).
+# the kernel says so once more. Not even the home's name server is open to it: it asks public ones.
 [Unit]
 Description=Persistence Harness: the machine's side of the harness
 BindsTo=ph-root.service

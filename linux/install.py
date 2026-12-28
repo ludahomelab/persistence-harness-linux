@@ -4,10 +4,8 @@ It can be run again at any time: what is there and right stays, the program itse
 copy this is run from, and no run, key or disk is ever touched. Every step says what it does."""
 
 import argparse
-import ipaddress
 import os
 import pwd
-import re
 import shutil
 import subprocess
 import sys
@@ -116,11 +114,6 @@ def give(folder: Path) -> None:
             os.chown(one, who.pw_uid, who.pw_gid, follow_symlinks=False)
 
 
-def resolvers() -> list[str]:
-    found = re.findall(r"^\s*nameserver\s+(\S+)", Path("/etc/resolv.conf").read_text(), re.M)
-    return [str(ipaddress.ip_address(one)) for one in found if "%" not in one]
-
-
 def services() -> None:
     say("Setting up the services ...")
     paths.SETTINGS.mkdir(exist_ok=True)
@@ -128,14 +121,6 @@ def services() -> None:
     for unit in sorted(UNITS.iterdir()):
         shutil.copy(unit, SYSTEM_UNITS / unit.name)
         os.chmod(SYSTEM_UNITS / unit.name, 0o644)
-    more = SYSTEM_UNITS / f"{paths.MACHINE_UNIT}.d"
-    more.mkdir(exist_ok=True)
-    allowed = " ".join(resolvers())
-    (more / "wall.conf").write_text(
-        "# Written by the installer: the name server that this VM uses. It is asked for the names of\n"
-        "# the sites the AI opens. Everything else in the home network stays closed.\n"
-        f"[Service]\nIPAddressAllow={allowed}\n"
-    )
     Path("/etc/modules-load.d/persistence-harness.conf").write_text("nbd\n")
     Path("/etc/modprobe.d/persistence-harness.conf").write_text("options nbd nbds_max=4 max_part=0\n")
     Path("/etc/sysctl.d/60-persistence-harness.conf").write_text(

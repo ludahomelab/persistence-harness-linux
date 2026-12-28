@@ -96,7 +96,7 @@ def attached(disk: Path):
             tool("sleep", "0.1")
         yield DEVICE
     finally:
-        tool("qemu-nbd", f"--disconnect={DEVICE}")
+        tool("qemu-nbd", "--disconnect", DEVICE)
         for _ in range(100):
             if not Path("/sys/block/nbd1/pid").exists():
                 break

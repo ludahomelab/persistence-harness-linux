@@ -86,6 +86,11 @@ from pathlib import Path
 from typing import Callable, Iterable, Iterator, Optional
 from urllib.parse import urlsplit
 
+LINUX = sys.platform == "linux"
+if LINUX:  # (docs/FROM-WINDOWS.md: the Linux version runs this same file)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import linuxproc
+
 
 
 
@@ -316,6 +321,8 @@ _TCP_INFO = 0xD8000027
 def confirmed(writer: asyncio.StreamWriter) -> Optional[int]:
     """How many bytes sent on this connection the far side has confirmed. What Windows still holds
     is not among them, nor what is under way. None: the connection is over, or cannot be asked."""
+    if LINUX:
+        return linuxproc.confirmed(writer.get_extra_info("socket"))
     info, got = ctypes.create_string_buffer(88), ctypes.c_ulong(0)
     failed = ctypes.windll.ws2_32.WSAIoctl(
         ctypes.c_size_t(writer.get_extra_info("socket").fileno() & (2**64 - 1)),
@@ -1041,6 +1048,8 @@ def own_addresses(local: Optional[str]) -> set:
     found: set = set()
     if local:
         found.add(ipaddress.ip_address(local))
+    if LINUX:
+        return found | {ipaddress.ip_address(one) for one in linuxproc.own_addresses()}
     try:
         for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
             try:
@@ -1055,6 +1064,8 @@ def own_addresses(local: Optional[str]) -> set:
 def interface_for(ip: str) -> Optional[int]:
     """The index of the network adapter Windows would send through to reach ip (its best
     route; no packet is sent), or None where that cannot be learned."""
+    if LINUX:
+        return linuxproc.interface_for(ip)
     try:
         import ctypes
         index = ctypes.c_ulong(0)
@@ -1079,6 +1090,8 @@ def adapter_facts(index: int) -> Optional[dict]:
     "type" (IF_TYPE_*), "tunnel" (TUNNEL_TYPE_*, 0 for none), "hardware" and "connector"
     (the interface flags HardwareInterface and ConnectorPresent). None when it cannot be
     learned."""
+    if LINUX:
+        return linuxproc.adapter_facts(index)
     try:
         import ctypes
 
@@ -1255,6 +1268,8 @@ class Uplink:
             try:
                 c = http.client.HTTPSConnection(host, timeout=10, context=context,
                                                 source_address=(local, 0))
+                if LINUX:
+                    c._create_connection = _by_public_dns(local)
                 c.request("GET", path)
                 text = c.getresponse().read(4096).decode("ascii", "replace")
                 c.close()
@@ -1279,6 +1294,21 @@ class Uplink:
                           category="for now")
 
 
+
+
+def _by_public_dns(local: str):
+    """The Linux version's service may not reach the home network, its name server neither
+    (linux/units/ph-machine.service): so the one name asked for here is looked up as the AI's are."""
+    def connect(address, *more):
+        host, port = address
+        if not _is_address(host):
+            found = next(iter(dns_a(host, PUBLIC_DNS[0], local)[0]), None)
+            if found is None:
+                raise OSError(f"{host} has no address")
+            host = found
+        return socket.create_connection((host, port), *more)
+
+    return connect
 
 
 def check_port(port: int) -> None:
@@ -2028,7 +2058,7 @@ async def keep_tunnel(args, local_port: int, log: Log, job: int) -> None:
     in this program's kill-on-close job, so it can never outlive this program. What ssh
     prints as errors is read as it comes and only its start and end are kept (read_said):
     a server that makes it print without end cannot fill this program's memory."""
-    import winproc
+    winproc = _processes()
     wait = 2
     while True:
         started = time.monotonic()
@@ -2088,7 +2118,7 @@ async def end_with(qemu, log: Log, proxy: Optional["Proxy"] = None) -> None:
 
 async def serve(args) -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    import winproc
+    winproc = _processes()
     qemu = winproc.open_process(args.qemu_pid)
     log = Log(args.log_dir)
     forget_port(args.log_dir, log)
@@ -2252,8 +2282,19 @@ def selftest() -> None:
           f"ports 25/0/70000 refused, stale home address refuses all, bad names refused")
 
 
+def _processes():
+    """The helpers for this system, from beside this file."""
+    if LINUX:
+        return linuxproc
+    import winproc
+
+    return winproc
+
+
 def windows_ssh() -> str:
     """Windows' own ssh, wherever Windows is, as harness/config.py and config.ps1 write it."""
+    if LINUX:
+        return linuxproc.SSH
     usual = r"C:\Windows\System32"
     found = ctypes.create_unicode_buffer(32768)
     size = ctypes.windll.kernel32.GetSystemDirectoryW(found, len(found))

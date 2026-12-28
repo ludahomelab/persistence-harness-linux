@@ -7,6 +7,7 @@ A freeze and thaw keeps the same process and its original creation time.
 
 from __future__ import annotations
 
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -27,6 +28,8 @@ class Qemu(NamedTuple):
 
     @property
     def started_at(self) -> float:
+        if sys.platform == "linux":  # (counted in the kernel's ticks since the VM was started)
+            return _boot_time() + self.created / os.sysconf("SC_CLK_TCK")
         return self.created / 1e7 - _FILETIME_EPOCH
 
     def replaced(self, prior: object, last: float, now: float) -> bool:
@@ -46,9 +49,16 @@ class Qemu(NamedTuple):
         )
 
 
+def _boot_time() -> float:
+    for line in Path("/proc/stat").read_text().splitlines():
+        if line.startswith("btime "):
+            return float(line.split()[1])
+    raise OSError("the time this VM was started is not known")
+
+
 def _qemu(vm) -> Qemu | None:
     """Look up the recorded process and its program together through one handle."""
-    if vm is None or sys.platform != "win32":
+    if vm is None or sys.platform not in ("win32", "linux"):
         return None
     from .power import _is_program, identity
 

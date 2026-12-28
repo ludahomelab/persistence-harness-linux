@@ -643,6 +643,8 @@ def after(folder: Path, s: Settings, *, say: Callable[[str], None] = print,
 
 def _available_cpus():
     """Count the logical processors available to this launcher, respecting affinity."""
+    if sys.platform == "linux":
+        return len(os.sched_getaffinity(0))
     if sys.platform != "win32":
         return os.cpu_count()
     process, system = ctypes.c_size_t(), ctypes.c_size_t()
@@ -904,12 +906,7 @@ def _start_fresh(s, vm, began, say):
 
     say("Starting the model's machine...")
     command = [
-        "powershell",
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        str(vm.scripts / "start.ps1"),
+        *power.vm_script_command(vm.scripts / "start.ps1"),
         "-Internet",
         "-ShownTimezone",
         s.shown_timezone,
