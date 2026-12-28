@@ -272,7 +272,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--owner", default="", metavar="NAME",
                         help="your own account for the VM's consoles, if Debian's installer made none")  # fmt: skip
     given = parser.parse_args(argv)
-    running = False
+    running, before = False, (paths.DATA / "storage" / "registry" / "run-selection.db").exists()
     try:
         check()
         apt()
@@ -307,6 +307,9 @@ def main(argv: list[str] | None = None) -> int:
             subprocess.run(["systemctl", "start", paths.APP_UNIT], check=False)
         return 1
     say("")
+    if before:
+        say("Done. Your runs and settings are as they were. Load the page again on your devices.")
+        return 0
     say("Done. Next, let your other computers in:")
     say("  1. Install Tailscale in this VM and sign in (docs/SETUP-PROXMOX.md, step 6).")
     say("  2. Type:  sudo persistence-harness connect")

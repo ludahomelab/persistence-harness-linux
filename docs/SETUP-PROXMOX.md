@@ -310,7 +310,7 @@ git pull
 sudo ./install.sh
 ```
 
-5. At the end it says **Done**. It then names the steps for a new VM (Tailscale, `connect`). You have done those, so leave them.
+5. At the end it says **Done**.
 6. Load the page again on each device. Look at **Run Management**: your runs are there. Click **Start**.
 7. After a day or two without trouble, delete the snapshot in Proxmox. While it is there, every changed block is kept twice.
 
