@@ -76,9 +76,10 @@ def console_to_journal() -> None:
     host("systemctl daemon-reload")
 
 
-def start() -> subprocess.Popen:
+def start(fresh: bool = True) -> subprocess.Popen:
     disk = M / "disk" / "machine.qcow2"
-    shutil.copyfile(M / "disks" / "clean.qcow2", disk)
+    if fresh:
+        shutil.copyfile(M / "disks" / "clean.qcow2", disk)
     who = pwd.getpwnam(paths.HARNESS)
     os.chown(disk, who.pw_uid, who.pw_gid)
     sockets = [word for name in ("qmp", "control", "view") for word in
@@ -162,7 +163,8 @@ def main() -> int:
     time.sleep(1)
     check("the AI's keys cannot switch to another console", host("cat /sys/class/tty/tty0/active") == "tty7",
           host("cat /sys/class/tty/tty0/active"))
-    ai("setsid -f env DISPLAY=:0 firefox-esr --new-window 'data:text/html,<title>box</title><body style=background:%23123456><h1 style=color:white>It works' >/dev/null 2>&1 </dev/null")
+    ai("printf '<title>box</title><body style=background:#123456><h1 style=color:white>It works' > page.html; "
+       "setsid -f env DISPLAY=:0 firefox-esr --new-window file:///home/user/page.html >firefox.txt 2>&1 </dev/null")
     for _ in range(60):
         time.sleep(1)
         if "box" in ai("DISPLAY=:0 xprop -root _NET_CLIENT_LIST 2>&1; DISPLAY=:0 xwininfo -root -tree | grep -i firefox | head -3")[1]:
@@ -174,6 +176,8 @@ def main() -> int:
             break
     (OUT / "firefox.png").write_bytes(png)
     check("Firefox opens and draws a page", share(png, (0x12, 0x34, 0x56)) > 0.5, f"{share(png, (0x12, 0x34, 0x56)):.0%} of the screen is the page")
+    if bad:
+        print(ai("cat firefox.txt; ps ax -o pid,stat,wchan:20,args | grep -i firefox | cut -c1-200; cat /proc/sys/user/max_user_namespaces; unshare -U true; echo $?")[1])
 
     # ---- 2. the walls ------------------------------------------------------------------------------
     facts = root_in_box("id; echo; cat /proc/self/uid_map; echo; ls /dev; echo; ps ax | wc -l; echo; capsh --print 2>/dev/null; grep Cap /proc/self/status; mount | head -60; uname -a")[1]
@@ -221,6 +225,8 @@ def main() -> int:
     way = host("ip -4 route show default").split()[2]
     own = host("ip -4 -o addr show scope global").split()[3].split("/")[0]
     _, said = root_in_box("cat /proc/net/dev; ip addr 2>&1")
+    _, said = ai("python3 -c 'import socket as s; l=s.create_server((\"127.0.0.1\",3999)); c=s.create_connection((\"127.0.0.1\",3999),5); l.accept()[0].send(b\"heard\"); print(c.recv(9))' 2>&1 | tail -1")
+    check("a program in the box reaches another one there, as the way to the web needs", "heard" in said, said)
     check("the box has no network card", said.count("link/") == 1 and "LOOPBACK" in said, said[-200:])
     subprocess.Popen(["python3", "-m", "http.server", "8123", "--bind", "0.0.0.0"], cwd="/tmp",
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -260,14 +266,14 @@ def main() -> int:
     from qmp import Qmp
 
     control = Qmp(str(M / "run" / "control.sock"))
-    ai("setsid -f sh -c 'while :; do date +%s.%N > /tmp/ticks; sleep 0.05; done' >/dev/null 2>&1 </dev/null")
+    ai("setsid -f sh -c 'while :; do date +%s.%N > /home/user/ticks; sleep 0.05; done' >/dev/null 2>&1 </dev/null")
     time.sleep(1)
     before = time.monotonic()
     control.ask("stop")
     took = time.monotonic() - before
-    inside = host("cat /proc/$(pgrep -f 'date +%s.%N' | head -1)/root/tmp/ticks")
+    inside = host("cat /run/persistence-harness-box/root/home/user/ticks")
     time.sleep(2)
-    again = host("cat /proc/$(pgrep -f 'date +%s.%N' | head -1)/root/tmp/ticks")
+    again = host("cat /run/persistence-harness-box/root/home/user/ticks")
     check("a freeze stops everything in the box at once", inside and inside == again and control.ask("query-status")["status"] == "paused",
           f"{took * 1000:.0f} ms, {inside} {again}")
     code, _ = ai("true", 6)
@@ -286,10 +292,11 @@ def main() -> int:
     check("nothing is left of it", host("systemctl is-active ph-box ph-screen; mount | grep -c harness-box; cat /sys/block/nbd0/pid 2>&1").startswith("inactive\ninactive\n0"),
           host("systemctl is-active ph-box ph-screen; mount | grep harness-box; cat /sys/block/nbd0/pid 2>&1"))
     before = time.monotonic()
-    process = start()
+    process = start(fresh=False)
     while ssh("harness", "true", 5)[0] and time.monotonic() - before < 120:
         time.sleep(0.5)
-    check("it starts again with its files", "Hello" in ai("cat typed.txt")[1], f"{time.monotonic() - before:.0f} s")
+    kept = ai("cat typed.txt")[1]
+    check("it starts again with its files", "Hello" in kept, f"{time.monotonic() - before:.0f} s, {kept}")
     host("pkill -KILL -x ai-computer")
     time.sleep(4)
     check("when the harness's side is killed, the box ends with it", host("systemctl is-active ph-box") != "active", host("systemctl is-active ph-box"))

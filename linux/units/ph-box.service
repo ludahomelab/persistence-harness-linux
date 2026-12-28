@@ -32,7 +32,10 @@ DeviceAllow=char-pts rwm
 # (systemd-nspawn makes these two names in the box, and "m" is only for the making: nothing can open them)
 DeviceAllow=/dev/net/tun m
 DeviceAllow=/dev/fuse m
+# (its network is its own and holds nothing but its own loopback, which the way to the web comes through; this is
+# the second lock, should it ever get a card)
 IPAddressDeny=any
+IPAddressAllow=localhost
 TasksMax=8192
 CPUWeight=50
 IOWeight=50
