@@ -94,4 +94,4 @@ Nothing was left for Claude Code to do, so it was not used.
 - **An attack on the kernel.** The walls were tried with the means that an administrator in the box has, not with known or unknown holes.
 - **Moving the VM** to another node while it runs.
 
-[CHECKLIST.md](CHECKLIST.md) goes through the first five on your own machine.
+[CHECKLIST.md](CHECKLIST.md) goes through the first four on your own machine.
