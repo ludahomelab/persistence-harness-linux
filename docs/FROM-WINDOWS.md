@@ -62,14 +62,14 @@ These are the same files, so their repairs and tests hold here too:
 
 ## For Windows and Mac: what was found in Link here
 
-The first two are commits that touch only shared files and their tests, so they can be taken over as they are (`git cherry-pick -x`). Of the
-third, `vm/relay_wall.py` and the change in `vm/egress_proxy.py` are the part for every system.
+The first two are commits that touch only shared files and their tests, so they can be taken over as they are (`git cherry-pick -x`). For the
+third, take `vm/relay_wall.py` and the lines about relays in `vm/egress_proxy.py` as they are now. That wall was tried on Linux only.
 
 | What was wrong | Repaired in |
 |---|---|
 | After a backup or a snapshot of the whole PC or VM was put back, the numbers of the messages started again where the backup stood. The other side threw the new texts away as known ones and confirmed them, so the page said "Delivered" for texts that nobody got. | `d250c2e` |
 | When the connection was ended right after a text was sent, the sender's page said "Not delivered" although it could have arrived, and on the other side a text that the AI had not got went on "waiting" for ever. | `a756ea6` |
-| The AI's computer could open a relay that is on the internet. It could do nothing there without a key, but only the harness is meant to reach it. On Windows the filter's command line then needs `--relays` with the path of `peer.db` (in `vm/supervise.py`, and in the pattern of `vm/config.ps1` that knows the filter by its command line). On a Mac without a VM the same filter is started by `harness/sandbox_world.py`, which needs the same addition. | `6a27e7d` |
+| The AI's computer could open a relay that is on the internet. It could do nothing there without a key, but only the harness is meant to reach it. The filter finds the store of the connections by itself, through the place file, so nothing else has to change. | `6a27e7d` |
 
 ## Left out
 

@@ -3,7 +3,9 @@ what the Linux version changes on the page of those connections. All data here i
 
 import asyncio
 import ipaddress
+import shutil
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -40,6 +42,21 @@ class TheWall(unittest.TestCase):
             db.execute(
                 "INSERT INTO connections(id, run, made, state, inviter, name, relay, room, per_hour, per_day, gap)"
                 " VALUES(?, 'r', 1, ?, 1, 'n', ?, 'room', 1, 1, 60)", (f"{url} {state}", state, url))
+
+    def test_it_looks_where_the_harness_keeps_them(self):
+        """In a copy of its own, with the filter's own bare way of being started."""
+        copy = self.folder / "copy"
+        for name in ("vm/relay_wall.py", "harness/place.py"):
+            (copy / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, copy / name)
+        ask = [sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {str(copy / 'vm')!r}); import relay_wall; print(relay_wall.store())"]
+        self.assertEqual(subprocess.run(ask, capture_output=True, text=True).stdout.strip(), "None")
+        kept = self.folder / "data" / "place.txt"
+        kept.parent.mkdir()
+        kept.write_text("machine=\nssh port=\nengine=\nmodel=\nembedding=\n")
+        (copy / "place-pointer.txt").write_text(f"{kept}\n")
+        said = subprocess.run(ask, capture_output=True, text=True)
+        self.assertEqual(said.stdout.strip(), str(kept.parent / peer_store.FOLDER / peer_store.FILE), said.stderr)
 
     def test_nobody_is_connected(self):
         self.wall.ready()

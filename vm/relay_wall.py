@@ -1,5 +1,5 @@
 """Keeps the AI's computer away from the relays through which the harness speaks with AIs in other
-harnesses (harness/peer_link.py). For the web filter (egress_proxy.py, --relays).
+harnesses (harness/peer_link.py). For the web filter (egress_proxy.py).
 
 A relay at home is behind the filter's walls anyway. One on the internet is a public address like any
 other, and without this the AI's computer could open it. Nothing there could be read or sent with that,
@@ -13,8 +13,10 @@ relay is refused by its name and by every address that name has, whatever the po
 from __future__ import annotations
 
 import contextlib
+import importlib.util
 import ipaddress
 import sqlite3
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterable
@@ -27,6 +29,18 @@ ASKS = (
     "SELECT url FROM relays",
     "SELECT relay FROM connections WHERE state != 'ended'",
 )
+
+
+def store() -> Path | None:
+    """The file that harness/peer_store.py keeps, found as the harness itself finds it: through the place
+    file (harness/place.py, by its path: the filter runs with nothing of the harness in reach). None: this
+    copy has none, so the harness has no connections either."""
+    root = Path(__file__).resolve().parents[1]
+    said = importlib.util.spec_from_file_location("place_of_the_harness", root / "harness" / "place.py")
+    place = importlib.util.module_from_spec(said)
+    sys.modules[said.name] = place  # (its dataclass asks for that)
+    said.loader.exec_module(place)
+    return place.HERE.folder / "storage" / "peer" / "peer.db" if place.HERE.folder else None
 
 
 def _plain(host: str) -> str:

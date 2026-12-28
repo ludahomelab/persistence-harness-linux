@@ -22,12 +22,6 @@ _SIOCOUTQ = 0x5411
 _CLOSED = 7
 
 
-def relays(machine: Path) -> Path:
-    """Where the harness keeps its connections to AIs in other harnesses (harness/peer_store.py), beside
-    the machine's folder: for the web filter, which keeps the AI away from their relays."""
-    return machine.parent / "data" / "storage" / "peer" / "peer.db"
-
-
 class ExitUnconfirmed(OSError):
     """The child did not signal exit within the cleanup wait."""
 

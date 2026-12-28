@@ -16,8 +16,8 @@ public unicast IPv4 addresses, through the PC's main network adapter. It refuses
     refuse loopback and the private addresses this PC has today (the firewall's
     127.0.0.0/8 entry does not filter this proxy's own loopback, so these checks are
     what closes it);
-  - with --relays, the relays through which the harness speaks with AIs in other harnesses,
-    by name and by address (relay_wall.py); everything, while it is not known which they are;
+  - the relays through which the harness speaks with AIs in other harnesses, by name and by
+    address (relay_wall.py); everything, while it is not known which they are;
   - every IPv6 address, port 25, and any destination whose route would leave
     through another adapter (such as a VPN's route to it);
   - everything, while the way out to the internet leaves through any adapter but the main
@@ -2131,11 +2131,9 @@ async def keep_uplink(uplink: Uplink, log: Log, relays=None) -> None:
             await asyncio.to_thread(relays.ready, True)
 
 
-def relay_wall(file: Optional[Path], uplink: Uplink):
+def relay_wall(uplink: Uplink):
     """The relays of the harness (relay_wall.py), looked up as the names of this machine are."""
-    if file is None:
-        return None
-    from relay_wall import RelayWall
+    from relay_wall import RelayWall, store
 
     def lookup(name: str) -> list[str]:
         for server in PUBLIC_DNS:
@@ -2147,7 +2145,7 @@ def relay_wall(file: Optional[Path], uplink: Uplink):
                 continue
         return []
 
-    return RelayWall(file, lookup)
+    return RelayWall(store(), lookup)
 
 
 async def end_with(qemu, log: Log, proxy: Optional["Proxy"] = None) -> None:
@@ -2192,7 +2190,7 @@ async def serve(args) -> None:
     limiter = Limiter(args.caps, record=log.write_carried, zone=args.shown_timezone)
     limiter.zone_file = args.zone_file
     counted = limiter.replay(log.carried(DAY))
-    relays = relay_wall(args.relays, uplink)
+    relays = relay_wall(uplink)
     proxy = Proxy(Rule(args.block, uplink, relays), uplink, log, limiter, switch=switch)
     server = await asyncio.start_server(proxy.handle, "127.0.0.1", args.port, limit=MAX_HEAD)
     port = server.sockets[0].getsockname()[1]
@@ -2354,7 +2352,6 @@ def main() -> None:
     p.add_argument("--log-dir", type=Path)
     p.add_argument("--qemu-pid", type=int, help="end when this process ends")
     p.add_argument("--block", action="append", default=[], help="another CIDR range to refuse")
-    p.add_argument("--relays", type=Path, help="the harness's store of its connections to other AIs")
     p.add_argument("--tunnel", action="store_true", help="hold the ssh remote forward into the model's machine")
     p.add_argument("--ssh", default=windows_ssh())
     p.add_argument("--ssh-user", default="user",
