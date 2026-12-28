@@ -111,7 +111,7 @@ def main() -> int:
     check("it sees the whole page", status == 200 and laptop.token and laptop.run, status)
     run = f"?run={laptop.run}"
     for path in ("/api/poll", "/api/training", "/api/training/lessons", "/api/runs", "/api/screen"):
-        status, text = laptop.ask("GET", path + run)
+        status, text = laptop.ask("GET", path + (run if path != "/api/runs" else ""))
         check(f"from the laptop: {path}", status == 200, f"{status} {text[:80]}")
     given = {"first": None, "last": None, "every_model": False, "messages": False}
     status, text = laptop.ask("POST", "/api/training/make", given)

@@ -35,7 +35,7 @@ jobs:
         run: |
           sudo mkdir -p "$VM_WORK" && sudo chown "$USER" "$VM_WORK"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg spice-client-gtk vncsnapshot
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg spice-client-gtk
           sudo chmod 666 /dev/kvm
       - id: base
         uses: actions/cache/restore@v5

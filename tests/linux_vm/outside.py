@@ -8,6 +8,7 @@ QEMU is asked in the way Proxmox asks it. It is not Proxmox."""
 import json
 import re
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -64,6 +65,47 @@ class Serial:
         return first + self.says(r"\$ $|# $|incorrect|login: ", 25)
 
 
+class Vnc:
+    """What noVNC speaks (RFB 3.8, plain pixels): the screen after it has been looked at for a moment."""
+
+    def __init__(self, port: int):
+        self.s = socket.create_connection(("127.0.0.1", port), 10)
+        self.s.settimeout(20)
+        self._take(12)
+        self.s.sendall(b"RFB 003.008\n")
+        kinds = self._take(self._take(1)[0])
+        assert 1 in kinds, kinds
+        self.s.sendall(b"\x01")
+        assert self._take(4) == b"\0\0\0\0"
+        self.s.sendall(b"\x01")
+        self.width, self.height = struct.unpack(">HH", self._take(4))
+        self._take(16)
+        self._take(struct.unpack(">I", self._take(4))[0])
+        self.s.sendall(struct.pack(">BxxxBBBBHHHBBBxxx", 0, 32, 24, 0, 1, 255, 255, 255, 0, 8, 16) + struct.pack(">BxHi", 2, 1, 0))
+
+    def _take(self, size: int) -> bytes:
+        data = b""
+        while len(data) < size:
+            if not (part := self.s.recv(min(size - len(data), 1 << 20))):
+                raise EOFError
+            data += part
+        return data
+
+    def look(self) -> set:
+        self.s.sendall(struct.pack(">BBHHHH", 3, 0, 0, 0, self.width, self.height))
+        seen = set()
+        while True:
+            kind = self._take(1)[0]
+            if kind != 0:
+                raise ValueError(f"message {kind}")
+            for _ in range(struct.unpack(">xH", self._take(3))[0]):
+                _, _, wide, high, form = struct.unpack(">HHHHi", self._take(12))
+                assert form == 0, form
+                raw = self._take(wide * high * 4)
+                seen |= {raw[at:at + 3] for at in range(0, len(raw), 4 * 97)}
+            return seen
+
+
 def picture(file: Path) -> tuple[int, int, int]:
     """Its size, and how many colours a small copy of it has."""
     done = subprocess.run(["ffmpeg", "-v", "error", "-i", file, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
@@ -80,14 +122,19 @@ def consoles() -> None:
     line.types("tty; id -un; sudo -k; echo done-$((1+1))")
     said = line.says("done-2")
     check("serial console: it is ttyS0, with the owner's account", "/dev/ttyS0" in said and OWNER in said, said)
-    spice, vnc, outside = OUT / "spice.ppm", OUT / "vnc.jpg", OUT / "qemu.png"
+    spice, outside = OUT / "spice.ppm", OUT / "qemu.png"
+    novnc = Vnc(5907)
+    novnc.look()
     a = subprocess.Popen(["timeout", "40", "spicy-screenshot", "-h", "127.0.0.1", "-p", "5930", "-o", spice], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    b = subprocess.Popen(["timeout", "40", "vncsnapshot", "-quiet", "-allowblank", "127.0.0.1:7", vnc], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     line.types("echo still-$((2+2))")
     check("serial console: it answers while SPICE and VNC are open", "still-4" in line.says("still-4"))
-    said = {"SPICE": a.communicate()[0], "VNC": b.communicate()[0]}
+    said = {"SPICE": a.communicate()[0]}
+    time.sleep(1)
+    seen = novnc.look()
+    check("VNC, as noVNC has it, shows the desktop at the same time", (novnc.width, novnc.height) == (1280, 800) and len(seen) > 20,
+          f"{novnc.width} x {novnc.height}, {len(seen)} colours")
     vm.qmp("screendump", filename=str(outside.resolve()), format="png")
-    for name, file in (("SPICE", spice), ("VNC", vnc)):
+    for name, file in (("SPICE", spice),):
         try:
             width, height, colours = picture(file)
             check(f"{name} shows the desktop", (width, height) == (1280, 800) and colours > 20, f"{width} x {height}, {colours} colours")

@@ -150,8 +150,11 @@ def run() -> int:
     if not check("the model is asked for its first reply", first, f"{time.monotonic() - began:.0f} s; {'' if first else progress()}"):
         print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -150"))
         print(host(f"tail -n 60 {paths.MACHINE}/logs/*.log"))
-        print(host("find /var/lib/persistence-harness/data/storage/prepared -name '*.txt' -newer /root/source.tgz | head; "
-                   "tail -n 40 /var/lib/persistence-harness/data/storage/prepared/*/data/*.log"))  # fmt: skip
+        print(host("cd /var/lib/persistence-harness/data; ls -la storage/prepared/*/data storage/prepared/*/data/control host; tail -n 60 storage/prepared/*/data/harness-log.txt; "
+                   "tail -n 40 storage/prepared/*/data/*.log host/*.log host/*.txt; ps -u persistence -o pid,stat,wchan:20,etime,args | cut -c1-250; cat /var/log/xx 2>/dev/null; "
+                   "for p in $(pgrep -u persistence -f harness.run); do cat /proc/$p/stack; ls -l /proc/$p/fd | tail -30; done"))  # fmt: skip
+        print("start:", json.dumps(page.get("/api/runs/start")[1])[:1500])
+        print("poll:", json.dumps(page.get("/api/poll")[1].get("status"))[:1500])
         return 1
     one = until(lambda: answers("made-up-42"), 90)
     check("the AI's command ran in its own Debian, with administrator rights",
