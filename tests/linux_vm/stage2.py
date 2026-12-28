@@ -89,6 +89,18 @@ def begin(run: dict) -> tuple:
     return page.post("/api/runs/start", {"id": run["id"], "revision": run["revision"], "stop": None})
 
 
+def press_start() -> tuple:
+    """As a person does: when it says that the stop is not over yet, once more after a moment."""
+    began = time.monotonic()
+    while True:
+        status, said = page.post("/api/power/start")
+        if status == 200 or time.monotonic() - began > 25:
+            print(f"      Start was taken after {time.monotonic() - began:.0f} s: {status} {json.dumps(said)[:300]}")
+            return status, said
+        print(f"      Start says: {said.get('error')}")
+        time.sleep(3)
+
+
 def progress() -> str:
     """How the last start went, and what every part of it says."""
     print("start-progress:", json.dumps(page.post("/api/power/start-progress"))[:3000])
@@ -186,7 +198,7 @@ def run() -> int:
     check("the stop says that it worked", (p := until(lambda: (n := page.post("/api/power/stop-progress")[1]).get("done") and n, 60)) and p.get("ok"),
           json.dumps(p)[:600])  # fmt: skip
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo again-$((1+1)); ls /home/user"}}])
-    status, said = page.post("/api/power/start")
+    status, said = press_start()
     again = until(lambda: answers("again-2"), 200)
     check("Start: the same run goes on in the same computer", again, again["last"] if again else progress())
 
@@ -215,7 +227,7 @@ def run() -> int:
     p = until(lambda: (n := page.post("/api/power/emergency-progress")[1]).get("done") and n, 60)
     check("the emergency stop says that everything is stopped", p and p.get("ok"), json.dumps(p)[-900:])
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo after-emergency"}}])
-    status, said = page.post("/api/power/start")
+    status, said = press_start()
     after = until(lambda: answers("after-emergency"), 240)
     check("Start after an emergency stop goes on", after, after["last"][:200] if after else progress())
 
@@ -227,7 +239,7 @@ def run() -> int:
     second = host("runuser -u persistence -- /usr/bin/python3 -I /opt/persistence-harness/linux/emergency.py")
     check("the second way of the emergency stop, on its own", "everything is stopped." in second, second[-300:])
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo before-reboot"}}])
-    page.post("/api/power/start")
+    press_start()
     on = until(lambda: answers("before-reboot"), 150)
     check("Start after the second way", on, "" if on else progress())
     KEPT.write_text(json.dumps(made))
@@ -237,10 +249,13 @@ def run() -> int:
 
 def short() -> int:
     """A run at work, as short as it can be, for what comes after it."""
+    until(lambda: page.get("/api/app")[0] == 200, 60)
     model("/test/steps", STEPS[:1])
     page.post("/api/models/server", {"url": f"{MODEL}/v1", "key": "", "model": "", "context": None})
     until(lambda: page.get("/api/models/list")[1]["server"]["state"] in ("done", "failed"), 150)
     _, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True}})
+    if "run" not in said:
+        return check("a run can be made", False, json.dumps(said)[:600])
     begin({**said["run"], "revision": said["revision"]})
     on = until(lambda: answers("made-up-42"), 240)
     check("a run is at work", on, "" if on else progress())
@@ -261,7 +276,7 @@ def takes() -> None:
 
 def before_cut() -> int:
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo before-the-cut; echo kept > /home/user/kept.txt; sync; sleep 1"}}])
-    page.post("/api/power/start")
+    press_start()
     check("the run is started for the power cut", until(lambda: answers("before-the-cut"), 240), progress())
     time.sleep(5)
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo went-on-$((3+4)); cat /home/user/kept.txt"}}] * 2)

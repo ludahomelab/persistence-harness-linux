@@ -879,7 +879,7 @@ class Handler(BaseHTTPRequestHandler):
         address: without it the request came by the bridge, or from a program. The application's
         entry for added devices names the device."""
         here = self.headers.get("Sec-Fetch-Site") and not self._from_afar()
-        entry = "This PC" if here else "Remote entry"
+        entry = ("This VM" if LINUX else "This PC") if here else "Remote entry"
         device = access.device_of(self.headers.get("User-Agent", ""))
         if self._view:
             return access.Caller(access.VIEW, self._view.name, entry, device, view=self._view.id)

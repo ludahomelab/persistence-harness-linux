@@ -108,12 +108,12 @@ def main() -> None:
 
 PLACES = (
     ("models", "openDrawer('models')", "Add by address"),
-    ("server", "openDrawer('models'); showServerAdd()", "http://192.168.1.20:8080/v1"),
+    ("server", "openDrawer('models'); showServerAdd()", "Test and add"),
     ("cloud", "openDrawer('models'); showCloudAdd()", "Provider"),
     ("settings", "openDrawer('program')", "Go on after a restart"),
     ("devices", "openDrawer('devices')", "Remote Access"),
     ("training", "openDrawer('training')", "Count"),
-    ("help", "document.getElementById('sidebar-help').click()", "Proxmox"),
+    ("help", "document.getElementById('sidebar-help').click()", "How do I start?"),
 )
 
 if __name__ == "__main__":

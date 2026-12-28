@@ -12,7 +12,7 @@ Requires=ph-screen.service
 Type=notify
 NotifyAccess=all
 # (a box that was ended by force leaves this mount behind, and then none begins again)
-ExecStartPre=-/usr/bin/umount --quiet /run/systemd/nspawn/unix-export/ai-computer
+ExecStartPre=-/bin/sh -c "umount /run/systemd/nspawn/unix-export/ai-computer 2>/dev/null"
 ExecStart=/usr/bin/systemd-nspawn --quiet --keep-unit --register=no --settings=no --boot \
     --directory=/run/persistence-harness-box/root --machine=ai-computer \
     --private-users=720896000:65536 --private-users-ownership=map \
