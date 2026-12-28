@@ -103,5 +103,5 @@ machine; a cloud model with a key works), looking for updates (it would offer th
 - **A real Debian 13 VM on GitHub's test machines**, made with Debian's own installer, with the same
   screen card (qxl), serial port and disk controller that Proxmox gives. They have KVM. My own work place
   has not, and there is no Proxmox to test on.
-- **A made-up model server** that speaks the same language as the real ones, on *another* machine than the
+- **A made-up model server** that speaks the same language as the real ones, outside the
   VM, so that "the model is in the network" is tested too.

@@ -69,13 +69,13 @@ These are the same files, so their repairs and tests hold here too:
 
 ## What had to be repaired on Windows, and how it stands here
 
-I read every merged change for what it says about real use:
+Every merged change was read for what it says about real use:
 
 - **Windows' hypervisor crashed the AI's machine** (part of 1). Cannot happen here in that form: nothing is virtualised inside the VM.
 - **Night mode stopped its own run** (4). Left out.
 - **Servers that name their context size differently, such as oMLX and vLLM** (17). The repair is in, and the made-up server of the
   tests names its size.
-- **A model server on another PC** (14). This is the normal case here, and it is tested from another machine.
+- **A model server on another PC** (14). This is the normal case here, and it is tested with a made-up server outside the VM.
 - **A blank page for another Tailscale account** (16). The repair is in, and tested. The account is named on the console here.
 - **Lost clicks on Approve** (21), **Details closing by themselves** (7). In the page's own files, which are the same.
 - **Copies of Strata that vanished with its updates** (13). Does not apply.
