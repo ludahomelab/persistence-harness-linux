@@ -10,6 +10,7 @@ import http.client
 import json
 import os
 import pwd
+import shutil
 import subprocess
 import sys
 import time
@@ -255,6 +256,31 @@ def logs(_given) -> int:
     return subprocess.call(["journalctl", "--no-pager", "-n", "80", *units])
 
 
+def uninstall(given) -> int:
+    """Everything that the installer put into the VM. Your runs stay, unless you say otherwise."""
+    if not given.yes:
+        what = "Everything of the harness in this VM is deleted, ALSO YOUR RUNS." if given.with_my_runs else (
+            f"The program is deleted. Your runs, keys and settings stay in {paths.HOME}.")
+        say(f"{what} To do it, type the same line again with --yes at its end.")
+        return 1
+    emergency(given)
+    for unit in (paths.APP_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT, paths.SCREEN_UNIT, paths.ROOT_UNIT):
+        systemctl("disable", "--now", unit)
+        (Path("/etc/systemd/system") / unit).unlink(missing_ok=True)
+    systemctl("daemon-reload")
+    grub = Path("/etc/default/grub.d/persistence-harness.cfg")
+    for file in (grub, Path("/etc/modules-load.d/persistence-harness.conf"),
+                 Path("/etc/modprobe.d/persistence-harness.conf"), Path("/etc/sysctl.d/60-persistence-harness.conf")):  # fmt: skip
+        file.unlink(missing_ok=True)
+    subprocess.run(["update-grub"], capture_output=True, check=False)
+    for folder in (paths.SETTINGS, paths.VENV, *((paths.HOME,) if given.with_my_runs else ())):
+        shutil.rmtree(folder, ignore_errors=True)
+    say("Done. Debian's own packages stay." + ("" if given.with_my_runs else f" Your runs are in {paths.HOME}."))
+    Path("/usr/local/bin/persistence-harness").unlink(missing_ok=True)
+    shutil.rmtree(paths.CODE, ignore_errors=True)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="persistence-harness", description="Persistence Harness in this VM.")
     asks = parser.add_subparsers(dest="ask", required=True, metavar="what")
@@ -268,12 +294,16 @@ def main(argv: list[str] | None = None) -> int:
         ("autostart", autostart, "on or off: the page's program starts with the VM"),
         ("restart", restart, "start the page's program anew; a run goes on"),
         ("logs", logs, "the last lines that the services wrote"),
+        ("uninstall", uninstall, "take the program out of this VM"),
     )
     for name, act, about in told:
         one = asks.add_parser(name, help=about, description=about)
         one.set_defaults(act=act)
         if name in ("continue", "autostart"):
             one.add_argument("to", choices=("on", "off"))
+        if name == "uninstall":
+            one.add_argument("--with-my-runs", action="store_true", help="also delete every run")
+            one.add_argument("--yes", action="store_true")
         if name == "connect":
             one.add_argument("--wait", action="store_true", help="wait until the device is in")
     given = parser.parse_args(argv)

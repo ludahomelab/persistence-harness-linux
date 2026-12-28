@@ -1,0 +1,67 @@
+"""The page, used as a browser uses it: for the tests, on the machine that is tested, as root."""
+
+import http.client
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, "/opt/persistence-harness")
+from linux import cli  # noqa: E402
+
+
+class Page:
+    """As the harness's own account: nobody else is answered. So the whole test runs in a child."""
+
+    def __init__(self):
+        facts = cli._facts()
+        self.port, self.key = int(facts["address"].rpartition(":")[2]), facts["key"]
+        self.origin = facts["address"]
+        self.cookie = self.token = self.run = self.begun = ""
+
+    def ask(self, method, path, body=None, headers=None, seconds=120):
+        line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=seconds)
+        try:
+            line.request(method, path, body, headers or {})
+            answer = line.getresponse()
+            return answer.status, dict(answer.getheaders()), answer.read()
+        finally:
+            line.close()
+
+    def enter(self):
+        _, _, said = self.ask("POST", "/host/ticket", b"{}", {"X-Host-Key": self.key})
+        ticket = json.loads(said)["ticket"]
+        _, headers, _ = self.ask("GET", f"/host/enter?ticket={ticket}")
+        self.cookie = headers["Set-Cookie"].split(";")[0]
+        return self.load()
+
+    def load(self):
+        status, _, text = self.ask("GET", "/", None, {"Cookie": self.cookie})
+        found = dict(re.findall(rb'<meta name="window-([a-z]+)" content="([^"]*)">', text))
+        self.token, self.run, self.begun = (found.get(name, b"").decode() for name in (b"token", b"run", b"start"))
+        return status, text
+
+    def get(self, path):
+        path += ("&" if "?" in path else "?") + f"run={self.run}"
+        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie})
+        return status, json.loads(said or b"null")
+
+    def post(self, path, body=None, seconds=300):
+        headers = {"Cookie": self.cookie, "Origin": self.origin, "X-Window-Token": self.token,
+                   "Content-Type": "application/json"}  # fmt: skip
+        status, _, said = self.ask("POST", path, json.dumps({**(body or {}), "for_run": self.run}), headers, seconds)
+        return status, json.loads(said or b"null")
+
+
+def main():
+    cli._as_the_harness()
+    page = Page()
+    print("page", page.enter()[0])
+    words = sys.argv[1:]
+    if words:
+        method, path, *more = words
+        print(*(page.get(path) if method == "GET" else page.post(path, json.loads(more[0]) if more else {})))
+
+
+if __name__ == "__main__" and os.geteuid() == 0:
+    main()

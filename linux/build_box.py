@@ -51,7 +51,7 @@ class BuildError(Exception):
     """The box was not built. The text says why."""
 
 
-def tool(*argv, log=None, env=None, **more) -> str:
+def tool(*argv, log=None, env=None, ok=(0,), **more) -> str:
     words = [str(one) for one in argv]
     out = log or subprocess.PIPE
     done = subprocess.run(
@@ -59,7 +59,7 @@ def tool(*argv, log=None, env=None, **more) -> str:
         env={**os.environ, "LC_ALL": "C.UTF-8", **(env or {})}, **more,
     )
     said = "" if log else done.stdout.decode(errors="replace")
-    if done.returncode:
+    if done.returncode not in ok:
         raise BuildError(f"{Path(words[0]).name} ended with {done.returncode}. {said.strip()[-600:]}")
     return said
 

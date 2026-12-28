@@ -1,0 +1,246 @@
+"""Stage 2: the whole program in the VM, used through its page with a made-up model server that is
+not in the VM (on the machine that runs it, 10.0.2.2: a private address, like one on a home network).
+
+    python3 stage2.py run      make a run, let it work, stop it in each way, take the model away
+    python3 stage2.py after    after the VM was started again: the run has gone on by itself
+
+As root on the test machine. Every line is something that was tried here."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+sys.path[:0] = ["/opt/persistence-harness", str(Path(__file__).resolve().parent)]
+from linux import cli, paths  # noqa: E402
+from page import Page  # noqa: E402
+
+MODEL = "http://10.0.2.2:8099"
+KEPT = Path("/root/stage2.json")
+OUT = Path("/root/stage1")
+bad = []
+
+
+def check(name: str, good, said: object = "") -> bool:
+    words = str(said).strip().replace("\n", " | ")[:700]
+    print(f"{'PASS' if good else 'FAIL'}  {name}{': ' + words if words else ''}", flush=True)
+    if not good:
+        bad.append(name)
+    return bool(good)
+
+
+def host(command: str) -> str:
+    return subprocess.run(command, shell=True, capture_output=True, text=True).stdout.strip()
+
+
+def model(path: str, body=None):
+    data = None if body is None else json.dumps(body).encode()
+    asked = urllib.request.Request(MODEL + path, data, {"Content-Type": "application/json"})
+    with urllib.request.urlopen(asked, timeout=20) as answer:
+        return json.loads(answer.read())
+
+
+def until(what, seconds: float, pause: float = 2.0):
+    end, last = time.monotonic() + seconds, None
+    while time.monotonic() < end:
+        last = what()
+        if last:
+            return last
+        time.sleep(pause)
+    return last
+
+
+class AsOwner:
+    """The page answers only the harness's own account, so each request is made by a child of it."""
+
+    def __getattr__(self, name):
+        def ask(*given):
+            reader, writer = os.pipe()
+            child = os.fork()
+            if child == 0:
+                code = 1
+                try:
+                    cli._as_the_harness()
+                    page = Page()
+                    page.enter()
+                    said = getattr(page, name)(*given)
+                    with os.fdopen(writer, "wb") as out:
+                        out.write(json.dumps(said, default=lambda b: b.decode("utf-8", "replace")).encode())
+                    code = 0
+                finally:
+                    os._exit(code)
+            os.close(writer)
+            with os.fdopen(reader, "rb") as given_back:
+                text = given_back.read()
+            os.waitpid(child, 0)
+            return json.loads(text) if text else (0, {"error": "no answer"})
+
+        return ask
+
+
+page = AsOwner()
+
+
+def begin(run: dict) -> tuple:
+    return page.post("/api/runs/start", {"id": run["id"], "revision": run["revision"], "stop": None})
+
+
+def progress() -> str:
+    return json.dumps(page.get("/api/power/start-progress")[1])[:900]
+
+
+def log() -> list[dict]:
+    try:
+        return model("/test/log")
+    except OSError:
+        return []
+
+
+def answers(word: str):
+    """The first request in which the model was told this."""
+    return next((row for row in log() if word in row["last"]), None)
+
+
+def box_on() -> bool:
+    return host("systemctl is-active ph-box") == "active"
+
+
+def off(seconds: float = 200) -> bool:
+    return bool(until(lambda: not box_on() and not host("pgrep -u persistence -f 'harness[.](run|supervise)'"), seconds))
+
+
+STEPS = [
+    {"think": "First I look where I am.", "tool": "shell",
+     "input": {"command": "echo made-up-$((40+2)); id -un; hostname; sudo -n id -u; cat /etc/debian_version"}},
+    {"tool": "shell", "input": {"command": "curl -sS -m 20 -o /dev/null -w 'web %{http_code}\\n' https://www.debian.org/; "
+                                "for a in http://10.0.2.2:8099/v1/models http://10.0.2.15/ http://192.168.1.1/ http://127.0.0.1:47610/; do "
+                                "curl -sS -m 8 -o /dev/null -w \"home $a %{http_code}\\n\" $a 2>&1; done"}},
+    {"tool": "desktop", "input": {"action": "screenshot"}},
+    {"tool": "read_page", "input": {"url": "https://www.debian.org/"}},
+    {"tool": "notes_add", "input": {"text": "The lighthouse is blue."}},
+    {"say": "This is what I say for the record."},
+]  # fmt: skip
+
+
+def run() -> int:
+    units = {unit: host(f"systemctl is-active {unit}") for unit in (paths.ROOT_UNIT, paths.APP_UNIT)}
+    check("both services are active after the installer", set(units.values()) == {"active"}, units)
+    if not until(lambda: page.get("/api/app")[0] == 200, 60):
+        print(host("journalctl -b --no-pager -u ph-app | tail -60"))
+        return check("the page opens", False)
+    check("the page listens only inside the VM", "127.0.0.1:476" in host("ss -Hltn") and "0.0.0.0:476" not in host("ss -Hltn"),
+          host("ss -Hltn | awk '{print $4}'"))  # fmt: skip
+    model("/test/steps", STEPS)
+    status, said = page.post("/api/models/server", {"url": f"{MODEL}/v1", "key": "", "model": "", "context": None})
+    done = until(lambda: (now := page.get("/api/models/list")[1]["server"])["state"] in ("done", "failed") and now, 150)
+    check("a model server at a private address, over plain http, is taken into the list", done and done["state"] == "done", done or said)
+    status, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True}})
+    if not check("a run with its own computer can be made", status == 200, json.dumps(said)[:600]):
+        return 1
+    made = {**said["run"], "revision": said["revision"]}
+    print("      its computer:", {k: v.get("value") for k, v in said["settings"].items() if k in ("processors", "memory_mb")})
+    began = time.monotonic()
+    status, said = begin(made)
+    check("the run is started from the page", status == 200, json.dumps(said)[:400])
+    first = until(lambda: log(), 240)
+    if not check("the model is asked for its first reply", first, f"{time.monotonic() - began:.0f} s; {'' if first else progress()}"):
+        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -150"))
+        print(host(f"tail -n 60 {paths.MACHINE}/logs/*.log"))
+        print(host("find /var/lib/persistence-harness/data/storage/prepared -name '*.txt' -newer /root/source.tgz | head; "
+                   "tail -n 40 /var/lib/persistence-harness/data/storage/prepared/*/data/*.log"))  # fmt: skip
+        return 1
+    one = until(lambda: answers("made-up-42"), 90)
+    check("the AI's command ran in its own Debian, with administrator rights",
+          one and all(word in one["last"] for word in ("user", "debian", "\n0")), one and one["last"])
+    two = until(lambda: answers("web "), 120)
+    walls = two and "web 200" in two["last"] and "home http://10.0.2.2:8099/v1/models 200" not in two["last"]
+    closed = two and not any(line.startswith("home") and line.rstrip().endswith(" 200") for line in two["last"].splitlines())
+    check("the AI reaches the internet, but not the model server, the VM or the home network", walls and closed, two and two["last"])
+    until(lambda: len(log()) > 3, 60)
+    check("the model gets a picture of its screen", any(row["picture"] for row in log()), [row["answer"].get("tool") for row in log()])
+    four = until(lambda: next((row for row in log() if "Debian" in row["last"] and "debian.org" in row["last"]), None), 90)
+    check("a web page is read for the model", four, four and four["last"][:300])
+    until(lambda: len(log()) > len(STEPS), 90)
+    tools = [row["answer"].get("tool") for row in log()]
+    check("the run goes through all steps and then pauses", "pause" in tools, tools)
+    picture = page.ask("GET", "/api/screen", None, {})
+    check("the run's screen is not given without the page's key", picture[0] in (401, 403, 409), picture[0])
+
+    # ---- gently off, and on again ------------------------------------------------------------------
+    status, said = page.post("/api/power/stop", {"machine": True})
+    check("Stop, with its computer", status == 200 and off(), json.dumps(said)[:300])
+    check("the stop says that it worked", (p := until(lambda: (n := page.get("/api/power/stop-progress")[1]).get("done") and n, 60)) and p.get("ok"),
+          json.dumps(p)[:600])  # fmt: skip
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo again-$((1+1)); ls /home/user"}}])
+    status, said = page.post("/api/power/start")
+    again = until(lambda: answers("again-2"), 200)
+    check("Start: the same run goes on in the same computer", again, again["last"] if again else progress())
+
+    # ---- the model goes away ------------------------------------------------------------------------
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo back-$((2+3))"}}] * 3)
+    model("/test/away", {"seconds": 75})
+    page.post("/api/send", {"text": "Hello from the owner."})
+    time.sleep(45)
+    alive = host("pgrep -u persistence -f 'harness[.]run'")
+    state = json.dumps(page.get("/api/poll")[1].get("status", {}).get("state", ""))
+    check("the model server is gone, and the run waits for it", alive, state)
+    back = until(lambda: answers("back-5"), 150)
+    check("the model server is back, and the run goes on by itself", back, back and back["last"][:200])
+    check("a message from the page reaches the model", any("Hello from the owner" in json.dumps(row) for row in log()),
+          [row["last"][:80] for row in log()])  # fmt: skip
+
+    # ---- the emergency stop --------------------------------------------------------------------------
+    began = time.monotonic()
+    status, said = page.post("/api/power/emergency")
+    dead = until(lambda: not host("pgrep -u persistence -f 'harness[.](run|supervise)'") and not host("pgrep -u persistence -f 'egress-python|ssh .*-R'"), 40, 0.3)
+    took = time.monotonic() - began
+    frozen = host("cat /sys/fs/cgroup/persistence.slice/ph-box.service/cgroup.events; systemctl show ph-box -p ControlGroup")
+    check("Emergency stop: the run and the AI's way out are gone", status == 200 and dead, f"{took:.1f} s {json.dumps(said)[:200]}")
+    check("Emergency stop: the AI's computer is frozen or off", not box_on() or host(
+        "cat /sys/fs/cgroup$(systemctl show -P ControlGroup ph-box)/cgroup.events | grep frozen") == "frozen 1", frozen)  # fmt: skip
+    p = until(lambda: (n := page.get("/api/power/emergency-progress")[1]).get("done") and n, 60)
+    check("the emergency stop says that everything is stopped", p and p.get("ok"), json.dumps(p)[-900:])
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo after-emergency"}}])
+    status, said = page.post("/api/power/start")
+    after = until(lambda: answers("after-emergency"), 240)
+    check("Start after an emergency stop goes on", after, after["last"][:200] if after else progress())
+
+    # ---- what else the page has ------------------------------------------------------------------------
+    for path in ("/api/training", "/api/training/lessons", "/api/diagnostics", "/api/checkpoints", "/api/machine", "/api/remote", "/api/devices", "/api/notices"):
+        status, said = page.get(path)
+        check(f"the page's {path}", status == 200, json.dumps(said)[:160])
+    print(host("persistence-harness status"))
+    second = host("python3 -I /opt/persistence-harness/linux/emergency.py")
+    check("the second way of the emergency stop, on its own", "everything is stopped." in second, second[-300:])
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo before-reboot"}}])
+    page.post("/api/power/start")
+    check("Start after the second way", until(lambda: answers("before-reboot"), 240), progress())
+    KEPT.write_text(json.dumps(made))
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo went-on-$((3+4)); uptime -p"}}])
+    return 0
+
+
+def after() -> int:
+    on = until(lambda: answers("went-on-7"), 300)
+    check("after a new start of the VM the run has gone on by itself", on, on["last"] if on else "")
+    if not on:
+        print(host("journalctl -b -1 --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -80"))
+        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -60; "
+                   "cat /var/lib/persistence-harness/data/host/continued.log /var/lib/persistence-harness/data/host/at-work.json"))  # fmt: skip
+    gently = host("journalctl -b -1 --no-pager -u ph-app")
+    check("the shutdown stopped the run gently before", "stopped gently" in gently, gently[-500:])
+    check("the disk of the AI was closed in order", "power cut" not in host(f"tail -n 3 {paths.MACHINE}/logs/power-cuts.log"),
+          host(f"tail -n 3 {paths.MACHINE}/logs/power-cuts.log"))  # fmt: skip
+    status, said = page.post("/api/power/stop", {"machine": True})
+    check("Stop once more", status == 200 and off(), json.dumps(said)[:200])
+    return 0
+
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    {"run": run, "after": after}[sys.argv[1]]()
+    print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
+    sys.exit(bool(bad))

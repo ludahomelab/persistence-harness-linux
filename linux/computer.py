@@ -6,8 +6,9 @@ import shutil
 from pathlib import Path
 
 GB = 2**30
-# What stays for the harness, the screen and Debian itself beside the AI's box.
-KEPT_MB = 2560
+# What stays for the harness (measured at up to 1.9 GB with its search memory), the page, the screen
+# and Debian itself beside the AI's box.
+KEPT_MB = 3584
 FIXED = 3
 
 

@@ -4,6 +4,7 @@ It can be run again at any time: what is there and right stays, the program itse
 copy this is run from, and no run, key or disk is ever touched. Every step says what it does."""
 
 import argparse
+import grp
 import os
 import pwd
 import shutil
@@ -23,6 +24,16 @@ PACKAGES = (
     "dbus libpam-systemd kmod util-linux tzdata"
 ).split()
 SSH_PORT = 2222
+COMMAND = Path("/usr/local/bin/persistence-harness")
+GRUB = Path("/etc/default/grub.d/persistence-harness.cfg")
+GRUB_TEXT = """# Persistence Harness: Proxmox's text console (xterm.js) needs the serial port. The normal screen
+# stays as it is; both show the start of the VM, and both have a login.
+GRUB_CMDLINE_LINUX="$GRUB_CMDLINE_LINUX console=ttyS0,115200 console=tty0"
+GRUB_TERMINAL="console serial"
+GRUB_SERIAL_COMMAND="serial --speed=115200 --unit=0 --word=8 --parity=no --stop=1"
+"""
+# Not for Linux, or Debian has it anyway.
+NOT_NEEDED = ("colorama", "win32_setctime")
 NOT_COPIED = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", ".github", "*.zip")
 
 
@@ -98,6 +109,94 @@ def code() -> None:
     shutil.rmtree(old, ignore_errors=True)
 
 
+def python() -> None:
+    """The harness's Python packages, in a folder of their own that only root can change."""
+    say("Loading the harness's Python packages ...")
+    if not (paths.VENV / "bin" / "python").exists():
+        tool("/usr/bin/python3", "-m", "venv", paths.VENV)
+    wanted = [line for line in (SOURCE / "requirements.txt").read_text().splitlines()
+              if line.strip() and not line.startswith("#") and not line.startswith(NOT_NEEDED)]  # fmt: skip
+    listed = paths.VENV / "requirements.txt"
+    listed.write_text("\n".join(wanted) + "\n")
+    pip = [paths.VENV / "bin" / "python", "-m", "pip", "--disable-pip-version-check", "--no-input"]
+    tool(*pip, "install", "--quiet", "--no-cache-dir", "--only-binary=:all:", "--requirement", listed)
+    # (made ready here, because the harness's account may not write there)
+    tool(paths.VENV / "bin" / "python", "-m", "compileall", "-q", "-j", "0", paths.CODE, ok=(0, 1))
+
+
+def as_harness(*words) -> None:
+    who = pwd.getpwnam(paths.HARNESS)
+    env = {"HOME": who.pw_dir, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    done = subprocess.run([paths.VENV / "bin" / "python", "-B", "-m", *words], cwd=paths.CODE, env=env,
+                          user=who.pw_uid, group=who.pw_gid, extra_groups=[], umask=0o077, check=False)  # fmt: skip
+    if done.returncode:
+        raise InstallError(f"{words[0]} ended with {done.returncode}")
+
+
+def places() -> None:
+    """Where everything is, in the harness's own form (harness/place.py)."""
+    who, file = pwd.getpwnam(paths.HARNESS), paths.DATA / "place.txt"
+    paths.DATA.mkdir(exist_ok=True)
+    os.chown(paths.DATA, who.pw_uid, who.pw_gid)
+    os.chmod(paths.DATA, 0o700)
+    if not file.is_file():
+        file.write_text(f"machine={paths.MACHINE}\nssh port={SSH_PORT}\nmachine name=debian\nengine=\nmodel=\n"
+                        f"embedding={paths.HOME}/models/search\n")  # fmt: skip
+        os.chown(file, who.pw_uid, who.pw_gid)
+        os.chmod(file, 0o600)
+    (paths.CODE / "place-pointer.txt").write_text(f"{file}\n")
+
+
+def owners() -> list[str]:
+    """The people's accounts here that have a password and may use sudo."""
+    locked = {line.split(":")[0] for line in Path("/etc/shadow").read_text().splitlines()
+              if line.split(":")[1][:1] in ("", "!", "*")}  # fmt: skip
+    try:
+        admins = set(grp.getgrnam("sudo").gr_mem)
+    except KeyError:
+        admins = set()
+    return [one.pw_name for one in pwd.getpwall()
+            if one.pw_name in admins and one.pw_name not in locked and one.pw_uid >= 1000]  # fmt: skip
+
+
+def owner(name: str) -> None:
+    """Your own account, for the consoles. The password is typed into Debian's own program for it:
+    this one never sees it."""
+    if name:
+        try:
+            pwd.getpwnam(name)
+        except KeyError:
+            tool("useradd", "--create-home", "--shell", "/bin/bash", name)
+        tool("usermod", "--append", "--groups", "sudo", name)
+        if name not in owners():
+            say(f"Choose a password for {name}, for the VM's consoles. Nothing shows while you type.")
+            for _ in range(3):
+                if subprocess.call(["passwd", name]) == 0:
+                    break
+    if not (found := owners()):
+        raise InstallError("There is no account of yours with a password and administrator rights yet. "
+                           "Run this again with a name:  sudo ./install.sh --owner louis")  # fmt: skip
+    say(f"The consoles are for: {', '.join(found)}")
+
+
+def consoles() -> None:
+    """The text console in Proxmox (a serial port), beside the normal screen."""
+    say("Setting up the text console ...")
+    if not GRUB.is_file() or GRUB.read_text() != GRUB_TEXT:
+        GRUB.parent.mkdir(exist_ok=True)
+        GRUB.write_text(GRUB_TEXT)
+        if Path("/usr/sbin/update-grub").exists():
+            tool("/usr/sbin/update-grub")
+    tool("systemctl", "enable", "serial-getty@ttyS0.service", "getty@tty1.service")
+    if Path("/dev/ttyS0").exists():
+        tool("systemctl", "start", "--no-block", "serial-getty@ttyS0.service")
+
+
+def command() -> None:
+    COMMAND.write_text(f'#!/bin/sh\nexec /usr/bin/python3 -I {paths.CODE}/linux/cli.py "$@"\n')
+    os.chmod(COMMAND, 0o755)
+
+
 def machine_folder() -> None:
     who = pwd.getpwnam(paths.HARNESS)
     for name in ("", "run", "run/screens", "run/view", "logs", "logs/egress", "disk", "disks"):
@@ -134,29 +233,54 @@ def services() -> None:
     tool("systemctl", "daemon-reload")
 
 
+def still_at_work() -> bool:
+    """Whether a program of a run is at work now."""
+    done = subprocess.run(["pgrep", "-u", paths.HARNESS, "-f", "harness[.](run|supervise)"], capture_output=True, check=False)
+    return done.returncode == 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="install.sh", description="Set up Persistence Harness here.")
     parser.add_argument("--ai-disk-gb", type=int, default=24, help="the most the AI's disk may hold")
     parser.add_argument("--ai-without-admin", action="store_true",
                         help="the AI gets no administrator rights in its own box")  # fmt: skip
+    parser.add_argument("--owner", default="", metavar="NAME",
+                        help="your own account for the VM's consoles, if Debian's installer made none")  # fmt: skip
     given = parser.parse_args(argv)
     try:
         check()
         apt()
+        owner(given.owner)
         account(paths.HARNESS, paths.HOME)
         account(paths.SCREEN_USER, Path("/var/lib/persistence-screen"), "video,input,tty")
+        running = tool("systemctl", "is-active", paths.APP_UNIT, ok=(0, 3, 4)).strip() == "active"
+        if paths.CODE.exists() and still_at_work():
+            raise InstallError("A run is at work. Stop it on its page first, then run this again.")
+        if running:
+            tool("systemctl", "stop", paths.APP_UNIT)
         code()
+        python()
         machine_folder()
         services()
+        places()
+        command()
+        consoles()
         build_box.build(paths.MACHINE, SSH_PORT, size_gb=given.ai_disk_gb,
                         admin=not given.ai_without_admin, say=say)  # fmt: skip
         give(paths.MACHINE)
-        tool("systemctl", "enable", paths.ROOT_UNIT)
+        say("Loading the small model that searches a run's archive (1.3 GB) ...")
+        as_harness("linux.search_model")
+        as_harness("linux.first")
+        tool("systemctl", "enable", paths.ROOT_UNIT, paths.APP_UNIT)
         tool("systemctl", "restart", paths.ROOT_UNIT)
+        tool("systemctl", "restart", paths.APP_UNIT)
     except (InstallError, build_box.BuildError, OSError) as error:
         print(f"\nNot finished: {error}", file=sys.stderr)
         return 1
-    say("Done.")
+    say("")
+    say("Done. Next, let your other computers in:")
+    say("  1. Install Tailscale in this VM and sign in (docs/SETUP-PROXMOX.md, step 6).")
+    say("  2. Type:  sudo persistence-harness connect")
     return 0
 
 
