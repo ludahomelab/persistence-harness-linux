@@ -318,7 +318,10 @@ def home() -> None:
     start_with()
     check("after the next start it comes, once", arrives("during the emergency stop", there=False), json.dumps(texts("in")))
 
-    # ---- training data
+    training()
+
+
+def training(theirs_was: str = "to the loaded checkpoint", own_was: str = "from the loaded checkpoint") -> None:
     for peers in (False, True):
         page.post("/api/training/make", {"first": None, "last": None, "every_model": True, "messages": False, "peer": peers})
         made = until(lambda: n if (n := page.get("/api/training")[1]["made"])["state"] in ("ready", "failed") else None, 90) or {}
@@ -330,9 +333,9 @@ def home() -> None:
             whole = {name: held.read(name).decode() for name in held.namelist()}
         file.unlink()
         words = "".join(text for name, text in whole.items() if name.endswith(".jsonl"))
-        theirs = "to the loaded checkpoint" in words
-        own = "from the loaded checkpoint" in words
-        check(f"training data {'with' if peers else 'without'} the other AI's texts", theirs == peers and own and ("left out" in whole["README.txt"]) == (not peers),
+        theirs = theirs_was in words
+        own = own_was in words
+        check(f"training data {'with' if peers else 'without'} the other AI's texts", theirs == peers and own and ("Texts from another AI: left out" in whole["README.txt"]) == (not peers),
               f"theirs {theirs}, own {own}: " + " ".join(line.strip() for line in whole["README.txt"].splitlines() if "another AI" in line or "other AI" in line))  # fmt: skip
 
 

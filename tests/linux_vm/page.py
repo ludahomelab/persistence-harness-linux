@@ -63,7 +63,7 @@ class Page:
         return status, len(said)
 
     def post(self, path, body=None, seconds=300):
-        headers = {"Cookie": self.cookie, "Origin": self.origin, "X-Window-Token": self.token,
+        headers = {"Cookie": self.cookie, "Origin": self.origin, "Sec-Fetch-Site": "same-origin", "X-Window-Token": self.token,
                    "Content-Type": "application/json"}  # fmt: skip
         status, _, said = self.ask("POST", path, json.dumps({**(body or {}), "for_run": self.run}), headers, seconds)
         return status, json.loads(said or b"null")
