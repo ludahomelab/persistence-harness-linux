@@ -1,4 +1,20 @@
-# Persistence Harness for Windows
+# Persistence Harness in one Linux VM
+
+A program that lets an AI model go on by itself, with a memory of what it does. This version lives entirely in **one Debian 13 VM**, for
+example on Proxmox: the harness, its web page, its archive, and a computer for the AI with a desktop, a shell and the internet. The model runs
+elsewhere, on your network or in the cloud.
+
+- **[Set it up on Proxmox](docs/SETUP-PROXMOX.md)**, step by step, mostly in the Proxmox web page
+- **[Checklist](docs/CHECKLIST.md)** to try it on your own Proxmox
+- [How it is built](docs/DESIGN.md), [why it is built so](docs/DECISIONS.md), [what differs from Windows](docs/FROM-WINDOWS.md)
+- [Report](docs/REPORT.md): what works, what the AI loses, what was never tested
+
+It grew out of the Windows version, whose own description follows. What it says of Windows, its installer, engines on the PC and night mode does
+not apply here.
+
+---
+
+## Persistence Harness for Windows
 
 A program that lets an AI model go on by itself, with a memory of what it does. The
 model runs on your own PC. You can also use a cloud model, with a key of your own,

@@ -1,5 +1,12 @@
 # For agents working with this repository
 
+**This is the Linux version: everything in one Debian 13 VM.** Start with [docs/DESIGN.md](docs/DESIGN.md) and
+[docs/DECISIONS.md](docs/DECISIONS.md). Its own code is in `linux/` and `install.sh`. Shared files ask `sys.platform == "linux"` where they differ,
+so that later repairs of the Windows version can still be merged: keep it so. The tests are `tests/linux_vm/units.py`, and a real VM in
+`.github/workflows/linux-vm.yml`. Never weaken the box (`linux/units/ph-box.service`), the web filter or `IPAddressDeny`, never give the box a
+network card or a device, and never add a word to what `linux/rootd.py` takes. What follows is about the Windows version, and its "Never" list
+holds here too.
+
 You are helping a person with Persistence Harness: a program for Windows 11 that
 runs a local AI model with a lasting memory, notes, messages and, if wanted, a
 virtual machine of its own with internet access. The person watches it, writes to

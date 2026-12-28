@@ -98,6 +98,19 @@ def account(name: str, home: Path, groups: str = "") -> None:
     os.chmod(home, 0o700)
 
 
+def which_build(file: Path) -> None:
+    """From a git clone, the two lines that `git archive` would have filled in."""
+    text = file.read_text("utf-8")
+    if "$Format:" not in text or not (SOURCE / ".git").exists():
+        return
+    git = ["git", "-c", f"safe.directory={SOURCE}", "-C", str(SOURCE), "log", "-1", "--format=commit %H%ntime %ct (%cI)"]
+    try:
+        said = subprocess.run(git, capture_output=True, text=True, check=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
+        return
+    file.write_text(text[: text.index("$Format:")] + said, "utf-8")
+
+
 def code() -> None:
     """The program goes where only root can change it: whole, or as it was."""
     if SOURCE == paths.CODE:
@@ -106,6 +119,7 @@ def code() -> None:
     new, old = paths.CODE.with_name(paths.CODE.name + ".new"), paths.CODE.with_name(paths.CODE.name + ".old")
     shutil.rmtree(new, ignore_errors=True)
     shutil.copytree(SOURCE, new, ignore=NOT_COPIED)
+    which_build(new / "BUILD.txt")
     for folder, names, files in os.walk(new):
         os.chown(folder, 0, 0)
         os.chmod(folder, 0o755)
