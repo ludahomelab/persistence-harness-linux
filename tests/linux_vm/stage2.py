@@ -302,7 +302,9 @@ def after() -> int:
         print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -60; "
                    "cat /var/lib/persistence-harness/data/host/continued.log /var/lib/persistence-harness/data/host/at-work.json"))  # fmt: skip
     gently = host("journalctl -b -1 --no-pager -u ph-app")
-    check("the shutdown stopped the run gently before", "stopped gently" in gently, gently[-500:])
+    check("the shutdown stopped the run gently before", "stopped gently" in gently, gently[-1500:])
+    log = host("cat /var/lib/persistence-harness/data/storage/prepared/*/data/harness-log.txt")
+    check("the run itself says so", "stopped by hand" in log or "stop was asked for" in log, log[-600:])
     check("the disk of the AI was closed in order", "power cut" not in host(f"tail -n 3 {paths.MACHINE}/logs/power-cuts.log"),
           host(f"tail -n 3 {paths.MACHINE}/logs/power-cuts.log"))  # fmt: skip
     status, said = page.post("/api/power/stop", {"machine": True})
@@ -310,9 +312,17 @@ def after() -> int:
     return 0
 
 
+def stays() -> int:
+    until(lambda: page.get("/api/app")[0] == 200, 60)
+    time.sleep(20)
+    alive = host("pgrep -u persistence -f 'harness[.](run|supervise)'")
+    check("a run that was stopped before stays stopped after a new start of the VM", not alive and not box_on(), alive)
+    return 0
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    {"run": run, "short": short, "after": after, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
+    {"run": run, "short": short, "after": after, "stays": stays, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
     takes()
     print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
     sys.exit(bool(bad))

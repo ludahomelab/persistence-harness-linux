@@ -199,6 +199,12 @@ class GoingOn(unittest.TestCase):
             self.assertTrue(again.FILE.exists())
         self.assertFalse(again.FILE.exists())
 
+    def test_only_a_vm_that_goes_off_stops_the_run(self):
+        with mock.patch("builtins.print"):
+            for said, off in (("running", False), ("degraded", False), ("starting", False), ("stopping", True), ("", True)):
+                with mock.patch.object(again.subprocess, "run", lambda *a, _said=said, **k: mock.Mock(stdout=_said + "\n")):
+                    self.assertEqual(again.goes_off(), off, said)
+
     def test_a_damaged_note_starts_nothing(self):
         again.FILE.parent.mkdir()
         for text in ("", "[]", '{"life": 1}', json.dumps({"life": "x"})):

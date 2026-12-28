@@ -122,9 +122,12 @@ def shutdown() -> int:
 
 
 def goes_off() -> bool:
-    """Whether the whole VM is shutting down, not only this service."""
+    """Whether the whole VM is shutting down, not only this service. While it does, the bus that answers
+    this may be gone already, and then there is no answer: that counts as going off, too."""
     done = subprocess.run(["/usr/bin/systemctl", "is-system-running"], capture_output=True, text=True, check=False)
-    return done.stdout.strip() == "stopping"
+    state = done.stdout.strip() or "no answer"
+    print(f"This program ends. The VM: {state}.", flush=True)
+    return state not in ("running", "degraded", "starting", "initializing")
 
 
 def begin(settings: dict, say) -> None:

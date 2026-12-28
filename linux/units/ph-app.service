@@ -4,7 +4,7 @@
 # anew. When the whole VM goes off, the run is stopped gently first (linux/again.py).
 [Unit]
 Description=Persistence Harness: the page and the runs
-After=ph-root.service ph-machine.service network-online.target tailscaled.service time-sync.target
+After=dbus.service ph-root.service ph-machine.service network-online.target tailscaled.service time-sync.target
 Wants=network-online.target
 
 [Service]
