@@ -13,7 +13,7 @@ from unittest import mock
 
 LINUX = sys.platform == "linux"
 if LINUX:
-    from linux import again, app_side, cli, neighbours, private, signing, words
+    from linux import again, app_side, cli, neighbours, private, rootd, signing, words
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -233,6 +233,28 @@ class NotHere(unittest.TestCase):
     def test_the_command_asks_for_sudo(self):
         with mock.patch.object(cli.os, "geteuid", lambda: 1000), mock.patch.object(cli.sys, "stderr"):
             self.assertEqual(cli.main(["status"]), 1)
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class StopUnit(unittest.TestCase):
+    """While the VM goes off, a stop asked of systemd would wait for the one who asks."""
+
+    def asked(self, states, system):
+        calls = []
+
+        def run(*argv, **_):
+            calls.append(argv[1])
+            return system + "\n" if argv[1] == "is-system-running" else ""
+
+        states = iter(states)
+        with mock.patch.object(rootd, "run", run), mock.patch.object(rootd, "show", lambda *_: {"ActiveState": next(states)}):
+            rootd.stop_unit("ph-box.service", 1)
+        return calls
+
+    def test_each_way(self):
+        self.assertEqual(self.asked(["inactive"], "running"), [])
+        self.assertEqual(self.asked(["active"], "running"), ["is-system-running", "stop"])
+        self.assertEqual(self.asked(["active", "deactivating", "inactive"], "stopping"), ["is-system-running", "kill"])
 
 
 if __name__ == "__main__":

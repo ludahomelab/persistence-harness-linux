@@ -75,6 +75,26 @@ def show(unit: str, *names: str) -> dict[str, str]:
     return dict(line.partition("=")[::2] for line in said.splitlines())
 
 
+def stop_unit(unit: str, seconds: float) -> None:
+    """While the VM goes off, systemd ends its services in their order, and a stop that is asked for then
+    waits for its turn. The harness's own service comes before these and waits for them in its gentle
+    stop. So nothing is asked of systemd that is done already, and then the programs themselves are asked."""
+    def off() -> bool:
+        return show(unit, "ActiveState")["ActiveState"] in ("inactive", "failed")
+
+    if off():
+        return
+    if run("systemctl", "is-system-running", ok=(0, 1)).strip() != "stopping":
+        run("systemctl", "stop", unit, seconds=seconds)
+        return
+    run("systemctl", "kill", "--kill-whom=main", "--signal=SIGTERM", unit, ok=(0, 1))
+    until = time.monotonic() + seconds
+    while not off():
+        if time.monotonic() > until:
+            raise Refused(f"{unit} did not end")
+        time.sleep(0.2)
+
+
 def _write(path: Path, data: bytes, owner: int, group: int, mode: int) -> None:
     """A new file with these rights from its first moment."""
     path.unlink(missing_ok=True)
@@ -242,7 +262,7 @@ class Box:
         """Nothing of an earlier box is left: no process, no mount, no disk."""
         self._let_go()
         with contextlib.suppress(Refused):
-            run("systemctl", "stop", paths.BOX_UNIT, seconds=150)
+            stop_unit(paths.BOX_UNIT, 150)
         self.group = None
         for _ in range(20):
             if not os.path.ismount(paths.BOX_ROOT):
@@ -387,7 +407,10 @@ class Conn(socketserver.StreamRequestHandler):
             case "machine":
                 if asked.get("to") not in ("start", "stop"):
                     raise Refused("start or stop")
-                run("systemctl", asked["to"], paths.MACHINE_UNIT, seconds=200)
+                if asked["to"] == "stop":
+                    stop_unit(paths.MACHINE_UNIT, 200)
+                else:
+                    run("systemctl", "start", paths.MACHINE_UNIT, seconds=200)
                 return {}
         raise Refused("there is no such thing to do here")
 

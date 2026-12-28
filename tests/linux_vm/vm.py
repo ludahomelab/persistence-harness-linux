@@ -135,6 +135,7 @@ def off() -> None:
     qmp("system_powerdown")
     pid = int((WORK / "pid").read_text())
     began, said = time.monotonic(), 0
+    print("shutting down ...", flush=True)
     while time.monotonic() - began < 400:
         if time.monotonic() - began > 45 * (said + 1):
             said += 1
