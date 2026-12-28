@@ -208,6 +208,19 @@ def main() -> int:
           from_wall(f"curl -s -m 5 -o /dev/null http://{way}:9/") == 28 and
           subprocess.run(["curl", "-s", "-m", "5", "-o", "/dev/null", f"http://{way}:9/"]).returncode == 7)
 
+    # ---- 4. too much of everything --------------------------------------------------------------------
+    killed = "cat /sys/fs/cgroup$(systemctl show -P ControlGroup ph-box)/memory.events | grep oom_kill"
+    was = host(killed)
+    ai("python3 -c 'x=[bytearray(b\"1\"*2**20) for _ in range(20000)]' 2>&1 | tail -1", 90)
+    check("a program that takes all memory is ended in the box, and the VM's own programs go on",
+          host(killed) != was and host("systemctl is-active ph-root") == "active" and ai("true", 30)[0] == 0, f"{was} then {host(killed)}")
+    ai("for i in $(seq 9000); do sleep 20 & done 2>/dev/null | tail -1", 40)
+    began = time.monotonic()
+    host("true")
+    many = int(host("cat /sys/fs/cgroup$(systemctl show -P ControlGroup ph-box)/pids.current") or 0)
+    check("thousands of programs in the box stay under its ceiling, and the VM answers", many <= 8192 and time.monotonic() - began < 5, many)
+    time.sleep(22)
+
     # ---- stopping --------------------------------------------------------------------------------------
     sys.path.insert(0, "/opt/persistence-harness/vm")
     from qmp import Qmp

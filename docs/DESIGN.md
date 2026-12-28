@@ -81,7 +81,11 @@ screen, and Proxmox shows the same screen to the owner. The size is fixed: 1280 
 
 **What remains.** The box and the harness share one kernel. A bug in that kernel, used on purpose, could
 lead from the box into the VM. Then the AI could reach the harness and its archive. It would still be in
-a VM: Proxmox stays the outer wall. With two VMs this step would not exist. See
+a VM: Proxmox stays the outer wall. With two VMs this step would not exist.
+
+Two programs outside the box also read what the AI sends: the X server, which runs as an account without rights and
+without a network, and the web filter, which is ordinary Python and runs as the harness's own account. A fault in one of
+them would be a way out of the box too. See
 [DECISIONS.md](DECISIONS.md#one-vm-or-two).
 
 ## The network
