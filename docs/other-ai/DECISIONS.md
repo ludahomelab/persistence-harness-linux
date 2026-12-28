@@ -29,6 +29,8 @@ Each one: what was chosen, and why. The rules it had to keep are the owner's.
    was asked for, and it also ties each message to its connection and direction.
 
 7. **Replays are refused by number, not by time.** Clocks can be wrong. Every number is taken once.
+   (Added in the Linux version: a number is also never below the time in milliseconds. A backup or a snapshot
+   of the whole PC or VM sets this file back too, and the next number must still be a new one.)
    Times are only shown, and a time in the future counts as now.
 
 8. **A code of 12 letters that both owners compare.** The invitation has to travel by mail or chat. Who
