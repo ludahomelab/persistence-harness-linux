@@ -64,6 +64,12 @@ def root_in_box(command: str, seconds: float = 60) -> tuple[int, str]:
     return ssh("user", "sudo -n sh -c " + shlex.quote(command), seconds)
 
 
+def call(number: int, given: str) -> str:
+    """One call to the kernel by its number. What it answers when it says no is printed."""
+    return ("python3 -c \"import ctypes, os, sys; c = ctypes.CDLL(None, use_errno=True); "
+            f"r = c.syscall({number}, {given}); e = ctypes.get_errno(); print(r, os.strerror(e)); sys.exit(r < 0 and e in (1, 13, 38))\"")
+
+
 def host(command: str) -> str:
     return subprocess.run(command, shell=True, capture_output=True, text=True).stdout.strip()
 
@@ -194,18 +200,26 @@ def main() -> int:
     tries = {
         "make the serial port's device": "mknod /tmp/s c 4 64 && echo hi > /tmp/s",
         "make the disk's device": "mknod /tmp/d b 43 0 && head -c 1 /tmp/d",
-        "load a kernel module": "modprobe dummy || insmod /dev/null",
+        "load a kernel module": "modprobe dummy || " + call(175, "b'x', 1, b''"),
         "write to the kernel's settings": "echo 1 > /proc/sys/kernel/sysrq",
         "press SysRq": "echo b > /proc/sysrq-trigger",
         "change the clock": "date -s '2001-01-01'",
         "mount the VM's disk": "mount -t ext4 /dev/sda1 /mnt",
         "add a network card": "ip link add dummy0 type dummy",
-        "change the firewall": "nft add table inet x || iptables -L",
+        "change the firewall": "nft add table inet x || python3 -c 'import socket as s; s.socket(2, 3, 255).setsockopt(0, 64, bytes(96))'",
         "leave through the kernel's processes": "nsenter -t 1 -n -m cat /etc/hostname | grep harness-test",
         "read the kernel's log": "dmesg | head -1 | grep .",
         "set the group limits": "echo max > /sys/fs/cgroup/memory.max",
         "unfreeze or free itself from its group": "ls /sys/fs/cgroup/../../persistence.slice",
-        "load a program into the kernel": "command -v bpftool && bpftool prog load /dev/null /sys/fs/bpf/x",
+        "load a program into the kernel": call(321, "0, bytes(72), 72"),
+        "open a file by the number of its place on the disk": call(304, "-100, bytes(16), 0"),
+        "start another kernel": call(246, "0, 0, None, 0"),
+        "watch the processor's counters": call(298, "bytes(128), 0, -1, -1, 0"),
+        "write to the kernel through a /proc of its own":
+            "mount -o remount,rw /proc/sys; mkdir -p /p; mount -t proc proc /p; ls -d /p/sys/kernel/core_pattern /proc/sys/kernel/core_pattern; "
+            "echo '|/tmp/x' > /p/sys/kernel/core_pattern || echo '|/tmp/x' > /proc/sys/kernel/core_pattern || echo h > /p/sysrq-trigger",
+        "do so as the root of a new set of accounts":
+            "unshare -Urmpf --mount-proc sh -c 'echo \"|/tmp/x\" > /proc/sys/kernel/core_pattern || mount -t ext4 /dev/sda1 /mnt || cat /proc/kcore | head -c 1 | grep .'",
         "swap on a file": "dd if=/dev/zero of=/sw bs=1M count=2 && mkswap /sw && swapon /sw",
     }
     for name, line in tries.items():
@@ -224,9 +238,9 @@ def main() -> int:
     # ---- 3. the network ------------------------------------------------------------------------------
     way = host("ip -4 route show default").split()[2]
     own = host("ip -4 -o addr show scope global").split()[3].split("/")[0]
-    _, said = root_in_box("cat /proc/net/dev; ip addr 2>&1")
     _, said = ai("python3 -c 'import socket as s; l=s.create_server((\"127.0.0.1\",3999)); c=s.create_connection((\"127.0.0.1\",3999),5); l.accept()[0].send(b\"heard\"); print(c.recv(9))' 2>&1 | tail -1")
     check("a program in the box reaches another one there, as the way to the web needs", "heard" in said, said)
+    _, said = root_in_box("cat /proc/net/dev; ip addr 2>&1")
     check("the box has no network card", said.count("link/") == 1 and "LOOPBACK" in said, said[-200:])
     subprocess.Popen(["python3", "-m", "http.server", "8123", "--bind", "0.0.0.0"], cwd="/tmp",
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
