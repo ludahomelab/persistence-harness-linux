@@ -321,6 +321,53 @@ def stays() -> int:
     return 0
 
 
+def asked(command: str, word: str, seconds: float = 240):
+    """What the model is told after it ran this in its shell."""
+    model("/test/steps", [{"tool": "shell", "input": {"command": command}}])
+    page.post("/api/send", {"text": "Go on, please."})  # (ends its pause)
+    return until(lambda: answers(word), seconds)
+
+
+def computer() -> int:
+    """What the AI does with its computer over time: a program, a restart, and back to a checkpoint."""
+    press_start()
+    got = asked("sudo apt-get update 2>&1 | tail -2; sudo apt-get install -y hello 2>&1 | tail -2; hello; echo end-$((5+5))", "end-10", 300)
+    check("the AI installs a program with apt, through the filter", got and "Hello, world!" in got["last"], got and got["last"])
+    got = asked("echo before-the-checkpoint > /home/user/state.txt; cat /home/user/state.txt; echo end-$((5+6))", "end-11")
+    before = page.plain("/api/checkpoints")[1]
+    status, said = page.post("/api/checkpoints", {"run_id": before.get("run_id"), "name": "made-up"})
+
+    def ended():
+        now = page.plain("/api/checkpoints")[1]
+        return now if not now.get("work") else None
+
+    saved = until(ended, 240) or {}
+    rows = [row for row in saved.get("checkpoints", []) if row["name"] == "made-up"]
+    check("a checkpoint is saved while it works", rows, json.dumps([status, said, saved])[:900])
+    got = asked("echo later > /home/user/state.txt; echo end-$((6+6))", "end-12")
+    was = host("cat /proc/$(pgrep -o -f 'systemd-nspawn.*ai-computer')/stat | awk '{print $22}'")
+    model("/test/steps", [{"tool": "shell", "input": {"command": "(sleep 2; sudo systemctl reboot) >/dev/null 2>&1 & echo going"}}])
+    page.post("/api/send", {"text": "Go on, please."})
+    new = until(lambda: (n := host("cat /proc/$(pgrep -o -f 'systemd-nspawn.*ai-computer')/stat 2>/dev/null | awk '{print $22}'")) and n != was, 150)
+    check("the AI restarts its computer", new, f"{was} {host('systemctl is-active ph-box')}")
+    got = asked("cat /home/user/state.txt; uptime -s; echo end-$((6+7))", "end-13", 300)
+    check("and works on in it, with its files", got and "later" in got["last"], got["last"] if got else progress())
+    page.post("/api/power/stop", {"machine": True})
+    check("(stopped, to load the checkpoint)", off())
+    if rows:
+        until(lambda: page.plain("/api/checkpoints")[1].get("load_available"), 60)
+        status, said = page.post("/api/checkpoints/load", {"run_id": saved["run_id"], "checkpoint_id": rows[0]["checkpoint_id"], "name": "made-up", "confirm": True})
+        done = until(ended, 300) or {}
+        check("the checkpoint is loaded", status in (200, 202) and (done.get("result") or {}).get("ok"), json.dumps([status, said, done.get("result")])[:900])
+        press_start()
+        got = asked("cat /home/user/state.txt; echo end-$((7+7))", "end-14", 300)
+        check("the AI's computer is as it was at the checkpoint", got and "before-the-checkpoint" in got["last"], got["last"] if got else progress())
+        page.post("/api/power/stop", {"machine": True})
+        off()
+    print(host("ls -ls --block-size=M /var/lib/persistence-harness/machine/disk /var/lib/persistence-harness/machine/disks"))
+    return 0
+
+
 def update() -> int:
     """The installer once more, over a run that exists, and the commands of the console."""
     def told(command: str, seconds: int = 900) -> tuple[int, str]:
@@ -356,7 +403,7 @@ def update() -> int:
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    {"run": run, "short": short, "after": after, "stays": stays, "update": update, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
+    {"run": run, "short": short, "after": after, "stays": stays, "computer": computer, "update": update, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
     takes()
     print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
     sys.exit(bool(bad))
