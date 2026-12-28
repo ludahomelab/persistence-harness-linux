@@ -214,7 +214,7 @@ def run() -> int:
         status, said = page.get(path)
         check(f"the page's {path}", status == 200, json.dumps(said)[:160])
     print(host("persistence-harness status"))
-    second = host("python3 -I /opt/persistence-harness/linux/emergency.py")
+    second = host("persistence-harness emergency-stop")
     check("the second way of the emergency stop, on its own", "everything is stopped." in second, second[-300:])
     model("/test/steps", [{"tool": "shell", "input": {"command": "echo before-reboot"}}])
     page.post("/api/power/start")

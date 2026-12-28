@@ -227,7 +227,8 @@ def emergency(_given) -> int:
     if code == 0:
         return 0
     say("The first way did not prove that everything is stopped. Now the second way:")
-    return subprocess.call(["/usr/bin/python3", "-I", str(paths.CODE / "linux" / "emergency.py")])
+    # (as the harness's account: that is enough for all of it, and root writes nothing into its folders)
+    return subprocess.call(["/usr/bin/python3", "-I", str(paths.CODE / "linux" / "emergency.py")], preexec_fn=_as_the_harness)
 
 
 def go_on(given) -> int:
