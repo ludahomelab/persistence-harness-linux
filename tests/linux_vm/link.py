@@ -189,14 +189,15 @@ def updated() -> None:
 # ---- a relay on the home network --------------------------------------------------------------------
 
 
-def connect(relay: str, key: str, invites: bool) -> None:
-    """Both owners' yes. `invites`: this VM's owner is the one who invites."""
+def connect(relay: str, key: str, invites: bool) -> str:
+    """Both owners' yes. `invites`: this VM's owner is the one who invites. The invitation, when the other one did."""
+    invitation = ""
     if invites:
         status, said = do("invite", relay=relay, key="wrong-key-wrong-key", name="Two")
         check("a wrong access key is refused in words", status == 409 and "access key" in said["error"], said)
         status, said = do("invite", relay=relay, key=key, name="Two")
         if not check("an invitation is made through the relay", status == 200, json.dumps(said)[:300]):
-            return
+            return ""
         other("accept", invitation=said["connection"]["invitation"])
         now = until(lambda: n if (n := peer())["state"] == "asked" else None, 60) or {}
         check("both sides show the same code", now.get("code") and now["code"] == other("state")["code"], now.get("code"))
@@ -209,11 +210,12 @@ def connect(relay: str, key: str, invites: bool) -> None:
         until(lambda: other("state")["state"] == "asked", 60)
         check("both sides show the same code", peer()["code"] and peer()["code"] == other("state")["code"], peer()["code"])
         status, said = do("accept", invitation=invitation, name="Three")
-        check("the same invitation does not work twice", status == 409, said.get("error"))
+        check("a run that is on its way to a connection takes no second one", status == 409, said.get("error"))
         other("approve")
     both = until(lambda: peer()["state"] == "open" == other("state")["state"], 60)
     check("the connection is open on both sides", both, f"{peer().get('state')}, {other('state')['state']}")
     do("set", per_hour=60, per_day=500, gap_minutes=0.5, name="Two")
+    return invitation
 
 
 def talk() -> None:
@@ -429,13 +431,15 @@ def meet() -> None:
     check("a text comes while the run is stopped", arrives("while the VM's run is stopped", there=False), json.dumps(other("state"))[:400])
     do("end")
     check("Disconnect here ends it there", until(lambda: other("state")["state"] == "ended", 90), other("state")["state"])
-    connect(HOME_RELAY, KEY, invites=False)
+    invitation = connect(HOME_RELAY, KEY, invites=False)
     talk()
     other("pause", on=True)
     check("a pause of the other owner is known here", until(lambda: peer()["paused_there"], 60))
     other("pause", on=False)
     other("end")
     check("Disconnect there ends it here", until(lambda: peer()["state"] == "ended" and peer()["ended_how"] == "there", 90), peer().get("ended_how"))
+    status, said = do("accept", invitation=invitation, name="Two")
+    check("the relay does not take a used invitation again", status == 409 and "not valid" in said["error"], said.get("error"))
 
 
 if __name__ == "__main__":
