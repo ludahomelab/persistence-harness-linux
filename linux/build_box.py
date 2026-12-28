@@ -21,7 +21,6 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from linux import paths  # noqa: E402
 
 SOURCE = Path(__file__).resolve().parents[1]
 BUILD = SOURCE / "vm" / "build"

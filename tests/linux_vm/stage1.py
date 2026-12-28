@@ -5,12 +5,10 @@ It starts the AI's computer with nothing of the harness but the two programs tha
 screen, the walls between the AI and the rest of the VM, and the network. Every line it prints is
 something that was tried here, with what came out."""
 
-import json
 import os
 import pwd
 import shlex
 import shutil
-import socket
 import struct
 import subprocess
 import sys

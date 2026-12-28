@@ -18,6 +18,7 @@ import json
 import os
 import secrets
 import shlex
+import sys
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Optional, Protocol
