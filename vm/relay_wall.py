@@ -7,8 +7,9 @@ because it has no key. But the harness alone carries these messages, and so only
 the place they go through.
 
 The store of the connections (peer.db) is where the relays stand, so nobody has to tell the filter: it
-looks there, before each connection, and only when the file has changed is it read. What it knows of a
-relay is refused by its name and by every address that name has, whatever the port."""
+looks there, before each connection. (It takes less than a thousandth of a second. Whether the file has
+changed cannot be told by its time and size: two changes in one moment look like one.) What it knows of
+a relay is refused by its name and by every address that name has, whatever the port."""
 
 from __future__ import annotations
 
@@ -55,37 +56,21 @@ class RelayWall:
         self.file, self.lookup, self.clock = file, lookup, clock
         self.hosts: frozenset[str] = frozenset()
         self.problem = ""  # why it is not known which relays there are
-        self._read: object = None
         self._asked: dict[str, float] = {}
         self._had: dict[str, dict[str, float]] = {}
         self._lock = threading.Lock()
 
-    def _marks(self) -> tuple | None:
-        marks = []
-        for path in (self.file, self.file.with_name(self.file.name + "-wal")):
-            try:
-                said = path.stat()
-                marks.append((said.st_ino, said.st_mtime_ns, said.st_size))
-            except FileNotFoundError:
-                marks.append(None)
-        return tuple(marks) if any(marks) else None
-
     def _look(self) -> None:
-        marks = self._marks()
-        if marks is None:  # never connected
-            self.hosts, self.problem, self._read = frozenset(), "", None
-            return
-        if marks == self._read:
+        if not self.file.is_file():  # never connected
+            self.hosts, self.problem = frozenset(), ""
             return
         with contextlib.closing(
             sqlite3.connect(f"{self.file.as_uri()}?mode=ro", uri=True, timeout=2.0)
         ) as db:
-            if db.execute("SELECT 1 FROM sqlite_master WHERE name='relays'").fetchone():
-                urls = [row[0] for ask in ASKS for row in db.execute(ask)]
-            else:  # it is being made at this moment
-                urls, marks = [], None
+            made = db.execute("SELECT 1 FROM sqlite_master WHERE name='relays'").fetchone()
+            urls = [row[0] for ask in ASKS for row in db.execute(ask)] if made else []
         self.hosts = frozenset(_plain(host) for url in urls if (host := urlsplit(url).hostname))
-        self.problem, self._read = "", marks
+        self.problem = ""
 
     def ready(self, again: bool = False) -> None:
         """Before anything is let out: which relays there are now, and where each new one is. `again`:
