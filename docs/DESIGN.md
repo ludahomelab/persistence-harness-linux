@@ -106,7 +106,8 @@ Only `ph-app` may reach the home network, because the model is there.
 
 - `persistence-harness start | stop | emergency-stop | status` on the console, and the same buttons on
   the page.
-- **Emergency stop** freezes the box at once, ends the harness's run, then cuts the power of the box.
+- **Emergency stop** cuts the AI's way to the web, ends the harness's run and freezes the box, all within a few
+  seconds. The box stays frozen, with everything open in it, until you press Start.
   A second program that needs nothing but Python's own library does the same if the first is broken.
 - **After a restart of the VM** the page is back by itself. A run that was at work goes on by itself; a
   run that the owner had stopped stays stopped. A switch on the page turns this off.

@@ -42,8 +42,9 @@ These are the same files, so their repairs and tests hold here too:
   the AI's. So here the devices that you let in may make and download them. View-only links still may not.
 - **After a restart** a run goes on by itself (`linux/again.py`). On Windows you press Start.
 - **Quit** became **Restart the program**, because the page has to be there again without you.
-- **Emergency stop** freezes the whole box in one step, at the kernel, before anything else is ended. There is a second one,
-  `linux/emergency.py`, that needs nothing of the harness.
+- **Emergency stop** goes in the same order as on Windows: marks, the way to the web, the run, the AI's computer. The kernel freezes
+  the whole box in one step (4 thousandths of a second in the test). There is a second one, `linux/emergency.py`, that needs nothing of
+  the harness.
 - **What the AI is told about its computer** (`descriptions/`): that it is a Debian in a container that shares the kernel, and what
   does not work there. Telling it that it had a whole virtual machine would not be true.
 - **The page's words.** "PC", "Windows", "icon beside the clock" are put right as the page is handed out (`linux/words.py`). The files
@@ -59,7 +60,7 @@ These are the same files, so their repairs and tests hold here too:
 | Engines and model files on this machine (3, 6, 7, 12, 13): llama.cpp, Strata, NemoChonk, "Add your own model" | The model runs elsewhere. The VM has no graphics card. |
 | "Add from Strata" on the same PC | Use "Add by address" with the other computer's address. |
 | ChatGPT plan and Claude Code sign-in | Both open a browser on the program's own computer. Use a key. |
-| Dictation | Its speech program is made for Windows. Your own keyboard's dictation works in the page. |
+| Dictation | Its speech program is made for Windows, so the page has no microphone here. Your own keyboard's dictation works in the page. |
 | The window, the taskbar button, the icon (8 to 11, 15) | There is no desktop of yours in the VM. |
 | "Keep the PC awake" | A VM does not go to sleep. |
 | Looking for new versions | It would offer the Windows installer. |
