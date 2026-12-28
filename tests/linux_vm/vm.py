@@ -3,7 +3,7 @@ SCSI disk with discard, a qxl display with SPICE and VNC, a tablet, and a serial
 KVM does the work. It is QEMU, not Proxmox: nothing here says that Proxmox itself was tested.
 
     vm.py base <netinst.iso>      install Debian 13 on base.qcow2, unattended
-    vm.py boot | off | wait       a copy-on-write disk over base.qcow2; it keeps running
+    vm.py boot | off | wait | cut  a copy-on-write disk over base.qcow2; it keeps running
     vm.py run <command>           as root in it
     vm.py put <file> <to> | get <file> <to>
     vm.py shot <file.png>         the screen as QEMU sees it, from outside
@@ -45,10 +45,12 @@ def machine(disk: Path, *more: str) -> list[str]:
 def screens() -> list[str]:
     """Proxmox: Display SPICE (qxl) and a serial port, both at once, and noVNC's VNC beside them."""
     return [
-        "-vga", "qxl", "-vnc", f"unix:{WORK}/vnc.sock",
+        "-vga", "qxl", "-vnc", "127.0.0.1:7",
         "-spice", "port=5930,addr=127.0.0.1,disable-ticketing=on",
         "-device", "virtio-serial-pci,id=spice", "-chardev", "spicevmc,id=vdagent,name=vdagent",
         "-device", "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
+        "-chardev", f"socket,id=qga0,path={WORK}/agent.sock,server=on,wait=off",
+        "-device", "virtserialport,chardev=qga0,name=org.qemu.guest_agent.0",
         "-chardev", f"socket,id=serial0,path={WORK}/serial.sock,server=on,wait=off,logfile={WORK}/serial.log",
         "-device", "isa-serial,chardev=serial0",
     ]  # fmt: skip
@@ -143,8 +145,17 @@ def off() -> None:
     raise SystemExit("the test machine did not go off")
 
 
+def cut() -> None:
+    """The power goes."""
+    pid = int((WORK / "pid").read_text())
+    os.kill(pid, 9)
+    time.sleep(2)
+
+
 def main(argv: list[str]) -> None:
     match argv:
+        case ["cut"]:
+            cut()
         case ["base", iso]:
             base(Path(iso))
         case ["boot"]:

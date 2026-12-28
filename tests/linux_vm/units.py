@@ -1,0 +1,24 @@
+"""The tests of tests/ that apply to the Linux version, run where it lives: on Debian 13, with its own Python.
+
+Left out are those for parts that this version does not have (docs/FROM-WINDOWS.md): the Windows installer's crash
+detection of QEMU, the choice and the start of local engines, Windows' folder dialog, and night mode."""
+
+import sys
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parents[1]
+APPLY = (
+    "test_linux_parts",
+    "test_from_source_window",
+    "test_other_account",
+    "test_server_address",
+    "test_strata_server",
+    "test_training_data",
+    "test_training_lessons",
+)
+
+if __name__ == "__main__":
+    sys.path[:0] = [str(HERE.parent), str(HERE)]
+    suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromName(name) for name in APPLY)
+    sys.exit(not unittest.TextTestRunner(verbosity=1, warnings="ignore").run(suite).wasSuccessful())

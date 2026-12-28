@@ -3,6 +3,7 @@ not in the VM (on the machine that runs it, 10.0.2.2: a private address, like on
 
     python3 stage2.py run      make a run, let it work, stop it in each way, take the model away
     python3 stage2.py after    after the VM was started again: the run has gone on by itself
+    python3 stage2.py before-cut | after-cut    around a power cut
 
 As root on the test machine. Every line is something that was tried here."""
 
@@ -223,6 +224,33 @@ def run() -> int:
     return 0
 
 
+def takes() -> None:
+    """How much of the VM's disk and memory all of it takes."""
+    print(host("df -h / | tail -1; du -sh /opt/persistence-harness /opt/persistence-harness-python /var/lib/persistence-harness/* "
+               "/var/lib/persistence-harness/machine/* 2>/dev/null; free -m; systemd-cgtop -b -n 1 --order=memory -m 2>/dev/null | head -12; "
+               "systemctl is-enabled fstrim.timer"))  # fmt: skip
+
+
+def before_cut() -> int:
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo before-the-cut; echo kept > /home/user/kept.txt; sync; sleep 1"}}])
+    page.post("/api/power/start")
+    check("the run is started for the power cut", until(lambda: answers("before-the-cut"), 240), progress())
+    time.sleep(5)
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo went-on-$((3+4)); cat /home/user/kept.txt"}}] * 2)
+    return 0
+
+
+def after_cut() -> int:
+    on = until(lambda: answers("went-on-7"), 400)
+    check("after a power cut the run has gone on by itself, with its files", on and "kept" in on["last"], on["last"] if on else "")
+    if not on:
+        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -60; "
+                   "cat /var/lib/persistence-harness/data/host/continued.log /var/lib/persistence-harness/data/host/at-work.json"))  # fmt: skip
+    status, said = page.post("/api/power/stop", {"machine": True})
+    check("Stop after the power cut", status == 200 and off(), json.dumps(said)[:200])
+    return 0
+
+
 def after() -> int:
     on = until(lambda: answers("went-on-7"), 300)
     check("after a new start of the VM the run has gone on by itself", on, on["last"] if on else "")
@@ -241,6 +269,7 @@ def after() -> int:
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    {"run": run, "after": after}[sys.argv[1]]()
+    {"run": run, "after": after, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
+    takes()
     print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
     sys.exit(bool(bad))

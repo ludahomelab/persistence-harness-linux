@@ -64,10 +64,6 @@ def check() -> None:
         raise InstallError("This needs a 64-bit PC processor. Nothing was changed.")
     if not Path("/sys/fs/cgroup/cgroup.controllers").exists():
         raise InstallError("This needs Debian's normal way of grouping processes (cgroup 2).")
-    shared = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status}", "spice-vdagent"], capture_output=True, text=True)
-    if shared.stdout.strip() == "installed":
-        raise InstallError("The package spice-vdagent is installed. It would share your clipboard with the AI and could "
-                           "resize its screen. Remove it with: sudo apt purge spice-vdagent   Then run this again.")  # fmt: skip
 
 
 def apt() -> None:
@@ -75,6 +71,17 @@ def apt() -> None:
     env = {"DEBIAN_FRONTEND": "noninteractive"}
     tool("apt-get", "update", "-q", env=env)
     tool("apt-get", "install", "-y", "-q", "--no-install-recommends", *PACKAGES, env=env)
+
+
+def screen_of_its_own() -> None:
+    """Nothing in this VM may share the owner's clipboard with the AI's screen, or change its size. Debian's
+    installer can add that package by itself when it sees Proxmox's SPICE display."""
+    there = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status}", "spice-vdagent"], capture_output=True, text=True, check=False)
+    if there.stdout.strip() == "installed":
+        say("Taking out spice-vdagent, which would share your clipboard with the AI ...")
+        tool("apt-get", "purge", "-y", "-q", "spice-vdagent", env={"DEBIAN_FRONTEND": "noninteractive"})
+    # (what the AI deletes goes back to Proxmox's storage, once a week, by Debian's own timer)
+    tool("systemctl", "enable", "--quiet", "--now", "fstrim.timer")
 
 
 def account(name: str, home: Path, groups: str = "") -> None:
@@ -179,7 +186,7 @@ def owner(name: str) -> None:
                     break
     if not (found := owners()):
         raise InstallError("There is no account of yours with a password and administrator rights yet. "
-                           "Run this again with a name:  sudo ./install.sh --owner louis")  # fmt: skip
+                           "Run this again with a name:  sudo ./install.sh --owner yourname")  # fmt: skip
     say(f"The consoles are for: {', '.join(found)}")
 
 
@@ -254,6 +261,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         check()
         apt()
+        screen_of_its_own()
         owner(given.owner)
         account(paths.HARNESS, paths.HOME)
         account(paths.SCREEN_USER, Path("/var/lib/persistence-screen"), "video,input,tty")

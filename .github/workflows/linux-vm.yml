@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo mkdir -p "$VM_WORK" && sudo chown "$USER" "$VM_WORK"
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg spice-client-gtk vncsnapshot
           sudo chmod 666 /dev/kvm
       - id: base
         uses: actions/cache/restore@v5
@@ -65,21 +65,39 @@ jobs:
           python3 tests/linux_vm/vm.py run 'mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz && cd /root/source && time ./install.sh'
       - name: The AI's box alone (screen, walls, network)
         id: box
-        continue-on-error: true
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage1.py'
+      - name: The tests that need no VM, on Debian's own Python
+        id: units
+        if: ${{ !cancelled() }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root/source && PYTHONDONTWRITEBYTECODE=1 /opt/persistence-harness-python/bin/python -W ignore tests/linux_vm/units.py'
       - name: A made-up model server, outside the VM
         run: nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
       - name: A whole run, used through the page
         id: run
-        continue-on-error: true
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py run'
+      - name: SPICE, VNC and the serial console at once
+        id: consoles
+        if: ${{ !cancelled() && steps.box.outcome == 'success' }}
+        run: python3 tests/linux_vm/outside.py consoles
+      - name: What a backup asks of the VM, while a run works
+        id: backup
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: python3 tests/linux_vm/outside.py backup
       - name: The VM is shut down and started again
         id: again
-        continue-on-error: true
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
         run: |
-          python3 tests/linux_vm/vm.py off
+          time python3 tests/linux_vm/vm.py off
           python3 tests/linux_vm/vm.py again
           python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py after'
+      - name: The power is cut, and comes back
+        id: cut
+        if: ${{ !cancelled() && steps.again.outcome == 'success' }}
+        run: |
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py before-cut'
+          python3 tests/linux_vm/vm.py cut
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py after-cut'
       - name: What it looked like
         if: always()
         run: |
@@ -95,8 +113,3 @@ jobs:
         with:
           name: vm
           path: out
-      - name: Whether all of it passed
-        if: always()
-        run: |
-          echo "box: ${{ steps.box.outcome }}, run: ${{ steps.run.outcome }}, again: ${{ steps.again.outcome }}"
-          [ "${{ steps.box.outcome }}${{ steps.run.outcome }}${{ steps.again.outcome }}" = successsuccesssuccess ]
