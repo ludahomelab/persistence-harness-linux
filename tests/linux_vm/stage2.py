@@ -320,9 +320,42 @@ def stays() -> int:
     return 0
 
 
+def update() -> int:
+    """The installer once more, over a run that exists, and the commands of the console."""
+    def told(command: str, seconds: int = 900) -> tuple[int, str]:
+        done = subprocess.run(command, shell=True, capture_output=True, text=True, timeout=seconds, stdin=subprocess.DEVNULL)
+        return done.returncode, (done.stdout + done.stderr).strip()
+
+    runs = [run["id"] for run in page.get("/api/runs")[1]["runs"]]
+    began = time.monotonic()
+    code, said = told("cd /root/source && ./install.sh")
+    check("the installer runs again, as for an update", code == 0 and "Done" in said, f"{code}, {time.monotonic() - began:.0f} s, {said[-300:]}")
+    until(lambda: page.get("/api/app")[0] == 200, 60)
+    check("the runs are still there", runs and runs == [run["id"] for run in page.get("/api/runs")[1]["runs"]], runs)
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo by-hand-$((4+4))"}}] * 2)
+    code, said = told("persistence-harness start")
+    check("console: start", code == 0 and until(lambda: answers("by-hand-8"), 240), said)
+    code, said = told("persistence-harness stop")
+    check("console: stop", code == 0 and off(20), said[-300:])
+    code, said = told("persistence-harness continue off")
+    settings = host("cat /var/lib/persistence-harness/data/*settings*.json /var/lib/persistence-harness/data/host/*.json 2>/dev/null")
+    check("console: continue off", code == 0 and '"continue_after_restart": false' in settings, said)
+    told("persistence-harness continue on")
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo once-more-$((4+5))"}}])
+    told("persistence-harness start")
+    until(lambda: answers("once-more-9"), 240)
+    code, said = told("persistence-harness emergency-stop")
+    check("console: emergency stop", code == 0 and not host("pgrep -u persistence -f 'harness[.](run|supervise)'"), said[-400:])
+    code, said = told("persistence-harness logs")
+    check("console: logs", code == 0 and len(said) > 200, said[-200:])
+    code, said = told("persistence-harness status")
+    check("console: status", code == 0, said)
+    return 0
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    {"run": run, "short": short, "after": after, "stays": stays, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
+    {"run": run, "short": short, "after": after, "stays": stays, "update": update, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
     takes()
     print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
     sys.exit(bool(bad))
