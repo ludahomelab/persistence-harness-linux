@@ -46,6 +46,12 @@ class Words(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_a_refusal_is_put_right_and_the_run_s_text_is_not(self):
+        from harness.control import one_log_line
+
+        line = "it starts with the machine: vm\\start.ps1 -Internet. Use Emergency stop.cmd"
+        self.assertEqual(one_log_line(line), line)
+        with mock.patch.dict(os.environ, {"PERSISTENCE_HARNESS_IN_VM": "1"}):
+            self.assertEqual(one_log_line(line), "it starts with the machine: Start on the page. Use “sudo persistence-harness emergency-stop”")
         said = words.of_an_answer({"error": "Not on this PC.", "text": "I have a PC."})
         self.assertEqual(said, {"error": "Not in this VM.", "text": "I have a PC."})
 

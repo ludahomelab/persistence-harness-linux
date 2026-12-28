@@ -202,7 +202,7 @@ def start(_given) -> int:
         "systemd-run", "--quiet", "--collect", "--slice=persistence.slice", f"--uid={paths.HARNESS}",
         f"--gid={paths.HARNESS}", f"--working-directory={paths.CODE}", "--property=UMask=0077",
         "--property=KillMode=process", f"--property=StandardOutput=truncate:{log}", "--property=StandardError=inherit",
-        "--setenv=PYTHONUTF8=1", "--setenv=PYTHONDONTWRITEBYTECODE=1", str(PYTHON), "-B", "-m", "linux.start",
+        "--setenv=PYTHONUTF8=1", "--setenv=PERSISTENCE_HARNESS_IN_VM=1", "--setenv=PYTHONDONTWRITEBYTECODE=1", str(PYTHON), "-B", "-m", "linux.start",
         "--life", str(life),
     ])  # fmt: skip
     say("The run is starting. The page shows how it goes on.")

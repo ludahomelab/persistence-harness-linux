@@ -128,6 +128,10 @@ def one_log_line(text: str) -> str:
     line, start another, act on a terminal or reorder the text shown as a visible code
     (\\xNN, \\uXXXX). Whatever a writer puts in (a program's error, output of the model's
     machine), no part of it can pass for a line of its own."""
+    if "PERSISTENCE_HARNESS_IN_VM" in os.environ:  # (set by linux/units/ph-app.service)
+        from linux.words import of_the_log
+
+        text = of_the_log(text)
     return _NOT_IN_A_LINE.sub(_code, text)
 
 

@@ -46,6 +46,13 @@ than all of that, two VMs are better.
   this point" and "from a clean machine" work with the harness's own code.
 - **24 GB is the most that the AI's disk can grow to.** The file only takes what is really used.
 
+- **The box's memory has one hard limit and no "slow down first" limit.** With the second one
+  (`MemoryHigh`), one greedy program made the whole box crawl for minutes in the test. With the hard limit
+  the kernel ends that one program and the rest goes on.
+- **The AI's disk is made in a private corner of the installer** (a mount namespace of its own), and read
+  back afterwards. In the test, another service held on to the half-made disk, and its last files were
+  lost without an error.
+
 ## The harness
 
 - **The layer under the harness was swapped, not the harness.** `linux/guest.py` speaks QEMU's language on
@@ -72,8 +79,8 @@ than all of that, two VMs are better.
 - **Xorg runs in the VM, not in the box**, and without root. The harness keeps its eyes and hands even if
   the AI breaks its desktop, and the owner sees the screen in Proxmox.
 - **1280 x 800, fixed.** It is the size of the Windows version, and the models were prompted for it.
-- **No `spice-vdagent`**, no clipboard, no shared folder. Asked for; the installer also refuses to go on
-  if the package is there.
+- **No `spice-vdagent`**, no clipboard, no shared folder. Asked for. Debian's installer can add
+  that package by itself when it sees a SPICE screen, so the installer of the harness takes it out again.
 - **The AI's desktop cannot switch to the text consoles** (`-novtswitch`). Otherwise its keys could.
 - **The owner's account is the one made in Debian's own installer.** The installer of the harness makes
   no account and asks for no password; it only checks that there is one with `sudo` and a password.

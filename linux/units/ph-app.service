@@ -11,7 +11,7 @@ Wants=network-online.target
 User=persistence
 Group=persistence
 WorkingDirectory=/opt/persistence-harness
-Environment=PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8
+Environment=PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1 LANG=C.UTF-8 PERSISTENCE_HARNESS_IN_VM=1
 ExecStart=/opt/persistence-harness-python/bin/python -B -m app.host --data /var/lib/persistence-harness/data
 ExecStop=-/opt/persistence-harness-python/bin/python -B -m linux.again shutdown
 SuccessExitStatus=0 5

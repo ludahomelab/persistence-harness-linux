@@ -16,7 +16,7 @@ Proxmox uses, but not on Proxmox itself. The last page of this guide's sister,
 
 ## What you need
 
-- Proxmox VE 9, with 40 GB of free space for the VM's disk on thin storage (it starts at about 10 GB really used).
+- Proxmox VE 9, with 40 GB of free space for the VM's disk on thin storage (after the installation, about 4 GB of it are really used).
 - A computer or a cloud provider that runs the model. The VM does not run one.
 - A Tailscale account (free for personal use). It is the only way to the page from your other computers.
 

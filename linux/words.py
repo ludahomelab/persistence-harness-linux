@@ -87,6 +87,22 @@ WORDS = (
 )
 
 
+# What the harness writes in its log and its alerts names the Windows version's own files.
+IN_THE_LOG = (
+    (re.compile(r'"?Start the model\.cmd"?'), "Start on the page"),
+    (re.compile(r'"?Stop the model\.cmd"?'), "Stop on the page"),
+    (re.compile(r'"?Emergency stop\.cmd"?'), "“sudo persistence-harness emergency-stop”"),
+    (re.compile(r"\bvm\\start\.ps1(?: -Internet)?(?: -TunnelUser harness)?"), "Start on the page"),
+    (re.compile(r"\b(?:vm\\)?stop\.ps1"), "Stop on the page"),
+)
+
+
+def of_the_log(text: str) -> str:
+    for old, new in IN_THE_LOG:
+        text = old.sub(new, text)
+    return text
+
+
 def of_the_page(text: str) -> str:
     """The words of one of the page's own files, or of an answer that says why something was refused."""
     for old, new in SENTENCES:
