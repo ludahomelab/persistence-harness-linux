@@ -26,6 +26,12 @@ M = paths.MACHINE
 PORT = 2222
 OUT = Path("/root/stage1")
 bad = []
+# What the system in the box says of itself, when nobody can get in by the door.
+LOOK = """leader=$(pgrep -P $(systemctl show -P MainPID ph-box) | head -1); echo "leader $leader"
+in() { echo "--- $*"; timeout 20 nsenter -t $leader -m -u -i -n -p -C "$@" 2>&1 | cut -c1-220; }
+in ps axo pid,user,stat,args; in systemctl --no-pager --failed; in systemctl --no-pager list-jobs; in systemctl is-system-running
+in ls -la /run/harness /run/harness/door /run/harness/x11 /tmp/.X11-unix; in findmnt -n; in id
+in journalctl -b --no-pager -n 120; ls -la /run/persistence-harness/door; journalctl -k -b --no-pager | tail -30"""
 
 
 def check(name: str, good, said: object = "") -> None:
@@ -59,6 +65,14 @@ def root_in_box(command: str, seconds: float = 60) -> tuple[int, str]:
 
 def host(command: str) -> str:
     return subprocess.run(command, shell=True, capture_output=True, text=True).stdout.strip()
+
+
+def console_to_journal() -> None:
+    """For the test: what the box's system says while it starts."""
+    folder = Path("/run/systemd/system/ph-box.service.d")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "test.conf").write_text("[Service]\nStandardOutput=journal\n")
+    host("systemctl daemon-reload")
 
 
 def start() -> subprocess.Popen:
@@ -98,9 +112,10 @@ def colours(png: bytes) -> int:
 def main() -> int:
     OUT.mkdir(exist_ok=True)
     began = time.monotonic()
+    console_to_journal()
     process = start()
     code, said = 255, ""
-    while time.monotonic() - began < 180 and process.poll() is None:
+    while time.monotonic() - began < 90 and process.poll() is None:
         code, said = ssh("harness", "id -un", 15)
         if code == 0:
             break
@@ -108,7 +123,9 @@ def main() -> int:
     check("the harness reaches its account in the AI's box over ssh", code == 0 and said.strip() == "harness",
           f"{said.strip()} after {time.monotonic() - began:.0f} s")
     if code:
-        print(host("journalctl -b --no-pager -u ph-root -u ph-box -u ph-screen -u stage1-machine | tail -80"))
+        print(host("journalctl -b --no-pager -u ph-root -u ph-box -u ph-screen -u stage1-machine | cut -c1-300 | tail -150"))
+        print(host(LOOK))
+        host("systemctl stop stage1-machine ph-box")
         return 1
     code, said = ai("for i in $(seq 60); do pgrep -x xfce4-panel >/dev/null && break; sleep 1; done; sleep 5; pgrep -ax xfce4-session; pgrep -ax xfwm4; pgrep -a xfce4-panel")
     check("the desktop runs, logged in as the AI's account", "xfce4-session" in said and "xfwm4" in said, said)
