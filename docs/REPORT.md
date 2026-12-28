@@ -19,7 +19,7 @@ There are four kinds of proof here, and they are not worth the same:
 
 ### What passed in the real VM
 
-@COUNT@ checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
+162 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
 
 | Part | What was shown |
 |---|---|
@@ -29,7 +29,7 @@ There are four kinds of proof here, and they are not worth the same:
 | **The model server goes away** | The run waited, and went on by itself when the server was back. |
 | **Its computer** | The AI installed a program with `apt` and restarted its computer, and its files were still there. A checkpoint was saved while it worked, and later the run and its computer went back to it. |
 | **Off and on** | A shutdown stops the run gently first, and took 5 seconds. After the start it goes on by itself. After a cut of the power too, with its files. A run that you stopped stays stopped. |
-| **An update** | The installer over an existing run: the run was still there and went on. |
+| **An update** | The installer once more over an existing run (the same version again): the run was still there and went on. |
 | **The walls** | 20 attempts by the administrator of the box, all refused: the serial port, the disk, the kernel's modules, settings, log, clock and firewall, a network card, a `/proc` of its own, new accounts, and more. No file, program or folder of the harness is visible from the box. |
 | **The network** | The AI reached debian.org. It did not reach the model server, the VM, the router or the VM's own services, neither through the filter nor around it. The filter's own service could not reach them either. |
 | **A greedy AI** | A program that took all memory was ended in the box. 9,000 programs started in a row did not hold up the VM. The harness went on. |
