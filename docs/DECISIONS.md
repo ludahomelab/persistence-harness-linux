@@ -164,6 +164,24 @@ than all of that, two VMs are better.
 - **The first round before the next Windows version is merged, the second after it.** A fault that belongs to the hardware is easier to find
   while nothing else changes, and the step between the two is a real update.
 
+## Which run is which, after a restart too
+
+- **A run is known by its path, by the number of each of its files, and by the moment each of them was made** (`disk()` and `made()` in
+  `harness/place.py`). All three lie on the disk with it. They stay through a restart, a new place of the disk, a bigger disk, and a
+  restored backup or a clone of the whole VM. A copied folder has other ones, so a run whose folder or archive is a copy is refused as before.
+- **The number of the disk is not written down any more.** The system gives it anew at each start, in the order in which the disks answer. With one
+  disk it is always the same. With a second one, or on Btrfs or ZFS, it may change at any restart, and the page then opened no run:
+  "The registered storage roots have changed". Windows keeps its own number of a disk, and there nothing was changed.
+- **Not the file system's own name (UUID) in its place.** It would also tell a copy of the whole disk from the disk, but some file systems have none,
+  and it is changed on purpose for a second copy of a disk. The page would then refuse runs that are all right.
+- **Runs from before come along once, at the first start of the new version.** What they were registered with is a sum over the old form. So the program
+  makes that form again with every number that a disk can have (about 16,000, in 0.03 seconds) and compares. Only the number may differ. A
+  run that differs in anything else is refused as ever. One whose disk is not connected at that start comes along when it is.
+- **The same for planned messages, the plan of backup checks, and the record of commands,** which were bound to that number too. Without it a planned
+  message would have been held as another run's.
+- **The way back** is the copy of the databases that an update keeps: the version from before finds what it wrote itself. A version before `1.2.1-2`
+  that is put in by hand later opens no run that a newer one has opened. Use the snapshot from before the update then.
+
 ## Backups on a second disk
 
 - **A folder that the harness may not write to is refused when it is chosen,** with the one line that allows it. Otherwise the first sign of
