@@ -15,6 +15,7 @@ APPLY = (
     "test_linux_relay",
     "test_linux_update",
     "test_open_archive",
+    "test_after_a_restart",
     "test_other_account",
     "test_peer_link",
     "test_peer_off",
