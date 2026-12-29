@@ -1,4 +1,4 @@
 {
- "version": "1.2.1-1",
- "notes": "- The page says when a new version is out, and one click installs it. The run is stopped first and goes on afterwards.\n- If a new version does not work here, the one before comes back by itself.\n- The Linux version has a number of its own, and the page shows it with its build."
+ "version": "1.2.1-2",
+ "notes": "- Your runs open again after a restart in which the VM's disks got other numbers. That can happen with a second disk, and with Btrfs or ZFS. Runs from earlier versions come along by themselves.\n- Planned messages and the plan of backup checks stay with their run too.\n- A run whose folder was replaced by a copy is still refused."
 }
