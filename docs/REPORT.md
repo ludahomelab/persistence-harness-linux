@@ -156,6 +156,8 @@ result would install programs on Proxmox and depend on their servers. Nothing wa
 
 - **Most of Proxmox.** Done there by hand, and it worked: making the VM, the installation, Tailscale, opening the page from a second
   Tailscale account, starting a run, and an update by hand (step 11 of the guide) from about `d49a8e8` to `9dfa407`. Not done there: SPICE, snapshots, going back, backups to your backup server, restoring.
+- **"Update now" with a release from the real GitHub.** The first release, `1.2.1-1`, was made by GitHub and read back from its real address, checks
+  included. The click itself was only tried with releases from a made-up GitHub, and not on the real Proxmox. The next version is the first one it can fetch.
 - **aSPICE on a Mac and virt-viewer on Windows.** The same SPICE screen was read by another SPICE program.
 - **The rest of the real Tailscale:** a phone, a device that is taken out again, a key that ends. In the test machines a made-up one stood in its place.
 - **Link between two homes, over the internet, or with a real VPS** and a certificate from Let's Encrypt. And the pages of Unraid, Synology and
