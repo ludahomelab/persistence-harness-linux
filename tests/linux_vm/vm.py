@@ -4,7 +4,11 @@ KVM does the work. It is QEMU, not Proxmox: nothing here says that Proxmox itsel
 
     vm.py base <netinst.iso>      install Debian 13 on base.qcow2, unattended
     vm.py boot | off | wait | cut  a copy-on-write disk over base.qcow2; it keeps running
-    vm.py snapshot | back         while it is off: keep its disk as it is, and put that back
+    vm.py snapshot | back         while it is off: keep its disks as they are, and put that back
+    vm.py restored                while it is off: every disk is a new file with the same content, as from a backup
+
+VM_EXTRA=behind or front gives it a second disk, which the system finds after or before the first one. VM_BUS=virtio
+connects the first one in another way. Both change the numbers that the system gives its disks.
     vm.py run <command>           as root in it
     vm.py put <file> <to> | get <file> <to>
     vm.py shot <file.png>         the screen as QEMU sees it, from outside
@@ -28,17 +32,31 @@ SSH = ["-i", str(KEY), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFi
        "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5"]  # fmt: skip
 
 
+def disks() -> list[Path]:
+    return [disk for name in ("test", "extra") if (disk := WORK / f"{name}.qcow2").exists()]
+
+
 def machine(disk: Path, *more: str) -> list[str]:
+    extra, front = [], os.environ.get("VM_EXTRA") == "front"
+    if os.environ.get("VM_EXTRA"):
+        if not (second := WORK / "extra.qcow2").exists():
+            subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", second, "60G"], check=True)
+        extra = ["-drive", f"file={second},if=none,id=drive-scsi1,format=qcow2,discard=on,cache=unsafe",
+                 "-device", f"scsi-hd,bus=scsihw0.0,drive=drive-scsi1,scsi-id={0 if front else 1}"]  # fmt: skip
+    own = f"scsi-hd,bus=scsihw0.0,scsi-id={1 if front else 0}"
+    if os.environ.get("VM_BUS") == "virtio":
+        own = "virtio-blk-pci,addr=0x10"  # (behind everything, so the network card keeps its place)
     return [
         "qemu-system-x86_64", "-machine", "pc,accel=kvm", "-cpu", "host", "-smp", "4", "-m",
         os.environ.get("VM_MEMORY", "8192"), "-nodefaults", "-rtc", "base=utc",
         "-device", "virtio-scsi-pci,id=scsihw0",
         "-drive", f"file={disk},if=none,id=drive-scsi0,format=qcow2,discard=on,cache=unsafe",
-        "-device", "scsi-hd,bus=scsihw0.0,drive=drive-scsi0,bootindex=100",
+        "-device", f"{own},drive=drive-scsi0,bootindex=100",
         "-device", "piix3-usb-uhci,id=uhci", "-device", "usb-tablet,id=tablet,bus=uhci.0,port=1",
         "-netdev", f"user,id=net0,hostfwd=tcp:127.0.0.1:{PORT}-:22",
         "-device", "virtio-net-pci,netdev=net0",
         "-qmp", f"unix:{WORK}/qmp.sock,server=on,wait=off",
+        *extra,
         *more,
     ]  # fmt: skip
 
@@ -170,9 +188,19 @@ def main(argv: list[str]) -> None:
         case ["again"]:
             boot(fresh=False)
         case ["snapshot"]:
-            subprocess.run(["qemu-img", "snapshot", "-c", "kept", WORK / "test.qcow2"], check=True)
+            for disk in disks():
+                subprocess.run(["qemu-img", "snapshot", "-c", "kept", disk], check=True)
         case ["back"]:
-            subprocess.run(["qemu-img", "snapshot", "-a", "kept", WORK / "test.qcow2"], check=True)
+            for disk in disks():
+                if (was := disk.with_suffix(".was")).exists():
+                    was.replace(disk)
+                subprocess.run(["qemu-img", "snapshot", "-a", "kept", disk], check=True)
+        case ["restored"]:
+            for disk in disks():
+                new = disk.with_suffix(".new")
+                subprocess.run(["qemu-img", "convert", "-O", "qcow2", disk, new], check=True)
+                disk.replace(disk.with_suffix(".was"))  # (with what `snapshot` kept in it)
+                new.replace(disk)
         case ["wait"]:
             wait()
         case ["off"]:

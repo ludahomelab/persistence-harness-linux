@@ -16,7 +16,7 @@ from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import backup_places, internet_switch, no_run, run_disks
+from . import backup_places, internet_switch, no_run, place, run_disks
 from .config import OLD_DOOR_KEYS, Settings, door_of_old
 from .fixture_targets import direct
 from .life_folder import LIFE_FILE, OPENING_FILE, LifeError, _strata_digest
@@ -161,10 +161,28 @@ def _digest(value) -> str:
     return hashlib.sha256(repr(value).encode()).hexdigest()
 
 
+def _was_before(value: Callable, registered: str) -> bool:
+    """Whether `registered` is the digest of `value`() from the time when the number of the disk
+    was in it (place.known_before)."""
+    return place.known_before(
+        lambda: repr(value()), lambda text: hashlib.sha256(text.encode()).hexdigest() == registered
+    )
+
+
+def _this_with(folder: Path, raw: bytes) -> tuple:
+    run, _settings, data, _archive = _route(folder)
+    return folder, run, data, _identity(folder / "world", directory=True), raw
+
+
 def _with_settings(folder: Path, raw: bytes) -> str:
     """This run with these settings, whatever file holds them."""
-    run, _settings, data, _archive = _route(folder)
-    return _digest((folder, run, data, _identity(folder / "world", directory=True), raw))
+    return _digest(_this_with(folder, raw))
+
+
+def _this(folder: Path, raw: bytes) -> tuple:
+    """What the signature of a run is made of (_inspect)."""
+    *route, _archive = _route(folder)
+    return folder, route, _identity(folder / "world", directory=True), raw
 
 
 def _only_resized(text: bytes | None, raw: bytes, profile: dict) -> bool:
@@ -543,8 +561,11 @@ class RunSelection:
                 db.execute("INSERT INTO choices VALUES (1, ?, NULL, NULL)", (key,))
                 db.execute("CREATE TABLE binding (roots TEXT NOT NULL)")
                 db.execute("INSERT INTO binding VALUES (?)", (self._binding,))
-            if db.execute("SELECT roots FROM binding").fetchone() != (self._binding,):
-                raise SelectionConflict("The registered storage roots have changed.")
+            (registered,) = db.execute("SELECT roots FROM binding").fetchone()
+            if registered != self._binding:
+                if not _was_before(self._root_identity, registered):
+                    raise SelectionConflict("The registered storage roots have changed.")
+                db.execute("UPDATE binding SET roots=?", (self._binding,))
             _upgrade(db)
 
             db.execute(
@@ -555,6 +576,8 @@ class RunSelection:
                 "CREATE TABLE IF NOT EXISTS trash (run_key TEXT PRIMARY KEY, trashed_at REAL, "
                 "deleting INTEGER NOT NULL, problem TEXT NOT NULL, found_due REAL)"
             )
+            if initialize_as is None:
+                self._renew(db)
             if initialize_as is None and self._registered_text is not None:
                 self._mend(db)
             (initial_id,) = db.execute("SELECT run_id FROM choices WHERE version=1").fetchone()
@@ -590,6 +613,35 @@ class RunSelection:
     def _place_of(self, key: str, kind: str) -> Path:
         return self._initial if kind == "initial" else self._folder(key, kind)
 
+    def _renew(self, db) -> None:
+        """Runs from the time when the number of their disk was written down with them are known by
+        what stays, from here on. A run that differs in anything else keeps what was registered,
+        and is refused as ever. One whose disk is not there now is renewed when it is (_resolve)."""
+        rows = db.execute("SELECT run_key, kind, signature, archive FROM runs").fetchall()
+        for key, kind, signature, archive in rows:
+            with suppress(Exception):
+                folder = self._place_of(key, kind)
+                now, archive_now, *_, raw = _inspect(folder, stopped=False, machine=self._machine)
+                if now != signature and self._from_before(db, key, folder, raw, now, signature):
+                    self._keep(db, key, now, archive, archive_now, folder)
+
+    @staticmethod
+    def _from_before(db, key, folder, raw, now, signature) -> bool:
+        """Also for a run whose new settings may follow (saving_settings), with either of them."""
+        if now.rpartition(":")[0] == signature.rpartition(":")[0] and _was_before(
+            lambda: _this(folder, raw), signature.rpartition(":")[2]
+        ):
+            return True
+        saved = db.execute("SELECT contents FROM settings_saves WHERE run_key=?", (key,)).fetchone()
+        return saved is not None and _was_before(lambda: _this_with(folder, raw), *saved)
+
+    @staticmethod
+    def _keep(db, key, now, archive, archive_now, folder) -> None:
+        db.execute("UPDATE runs SET signature=? WHERE run_key=?", (now, key))
+        db.execute("DELETE FROM settings_saves WHERE run_key=?", (key,))
+        if archive is not None and _was_before(lambda: _route(folder)[-1], archive):
+            db.execute("UPDATE runs SET archive=? WHERE run_key=?", (archive_now, key))
+
     def _mend(self, db) -> None:
         """Version 1.0.0 as first published wrote a machine's size without renewing the signature
         of the run. Renewed here only if the run has its disk and nothing but that size differs
@@ -622,6 +674,9 @@ class RunSelection:
             yield
             self._resolve(db, key, current, stopped=False)
 
+    def _root_identity(self) -> list:
+        return [(p, _storage(p)) for p in self._roots]
+
     def _root_signature(self):
         paths = (*self._roots, self._initial)
         for i, path in enumerate(paths):
@@ -632,7 +687,7 @@ class RunSelection:
                 or any(path.is_relative_to(p) or p.is_relative_to(path) for p in paths[:i])
             ):
                 raise SelectionUnavailable("Separate local run storage is required.")
-        return _digest([(p, _storage(p)) for p in self._roots])
+        return _digest(self._root_identity())
 
     @contextmanager
     def _connect(self, *, create=False, read=False, before_commit=None):
@@ -789,7 +844,12 @@ class RunSelection:
         if signature != expected:
             saved = db.execute("SELECT contents FROM settings_saves WHERE run_key=?", (key,))
             if saved.fetchone() != (_with_settings(folder, details[-1]),):
-                raise RunChanged("A registered run has changed.")
+                if not self._from_before(db, key, folder, details[-1], signature, expected):
+                    raise RunChanged("A registered run has changed.")
+                if pinned is not None and _was_before(lambda: _route(folder)[-1], pinned):
+                    pinned = archive
+                    if pin:
+                        db.execute("UPDATE runs SET archive=? WHERE run_key=?", (archive, key))
         if pin:
             db.execute("UPDATE runs SET signature=? WHERE run_key=?", (signature, key))
             db.execute("DELETE FROM settings_saves WHERE run_key=?", (key,))

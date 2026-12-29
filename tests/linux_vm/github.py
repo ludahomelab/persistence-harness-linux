@@ -61,6 +61,12 @@ def no_page(files):
     files["linux/transaction.py"] = put(files["linux/transaction.py"], "SHOWS_ITSELF_SECONDS = 240", "SHOWS_ITSELF_SECONDS = 40")
 
 
+def at_the_end(files):
+    """It opens the runs, writes into every database what it writes there, and only then is found to be no good."""
+    files["linux/transaction.py"] = put(files["linux/transaction.py"], '            if said.get("healthy") is True:\n                return ""\n',
+                                        '            if said.get("healthy") is True:\n                return "a made-up fault at the very end"\n')  # fmt: skip
+
+
 def waits(files):
     """It stands still in the middle, for a power cut."""
     files["linux/install.py"] = put(files["linux/install.py"], '        as_harness("linux.first")\n        begin_services(',
@@ -72,7 +78,7 @@ def good(files):
     files["requirements.txt"] += "six==1.17.0\n"
 
 
-RELEASES = {"next": (1, good), "after": (2, good), "breaks-off": (1, breaks_off), "no-page": (1, no_page), "waits": (1, waits), "same": (0, None), "older": (-1, None)}
+RELEASES = {"next": (1, good), "after": (2, good), "breaks-off": (1, breaks_off), "no-page": (1, no_page), "at-the-end": (1, at_the_end), "waits": (1, waits), "same": (0, None), "older": (-1, None)}
 
 
 def make(out: Path) -> None:
