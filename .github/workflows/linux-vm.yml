@@ -160,7 +160,7 @@ jobs:
       - name: Two relays beside the VM, one with http and a number, one with https and a name
         run: |
           docker compose -f relay/paste-home.yaml -p home up -d
-          for again in 1 2 3; do RELAY_DOMAIN=relay.made-up.internal docker compose -f relay/paste-vps.yaml -p vps up -d && break; sudo ss -ltnp 'sport = :443'; sleep 10; done
+          for again in 1 2 3 4 5 6; do RELAY_DOMAIN=relay.made-up.internal docker compose -f relay/paste-vps.yaml -p vps up -d && break; sudo ss -ltnp 'sport = :443'; sleep 10; done
           sleep 15; docker ps
           mine=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+')
           key() { docker compose -f relay/$1.yaml -p $2 exec -T relay cat /data/access-key.txt; }
@@ -267,11 +267,14 @@ jobs:
       - name: A made-up GitHub and a made-up model server, outside the VM
         run: |
           python3 tests/linux_vm/github.py make /tmp/github
-          sudo nohup python3 tests/linux_vm/github.py serve /tmp/github > /tmp/github.log 2>&1 &
+          # Something on GitHub's machine now and then has port 443 itself, so what the VM sends there is led to another.
+          sudo iptables -t nat -I OUTPUT -p tcp -d 127.0.0.1 --dport 443 -j REDIRECT --to-ports 8443
+          nohup python3 tests/linux_vm/github.py serve /tmp/github > /tmp/github.log 2>&1 &
           nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
           sleep 3
           python3 tests/linux_vm/vm.py put /tmp/github/github.crt /usr/local/share/ca-certificates/
-          python3 tests/linux_vm/vm.py run 'update-ca-certificates -v | tail -2; echo 10.0.2.2 github.com >> /etc/hosts'
+          python3 tests/linux_vm/vm.py run 'update-ca-certificates -v | tail -2; echo 10.0.2.2 github.com >> /etc/hosts
+            python3 -c "import socket, ssl; print(ssl.create_default_context().wrap_socket(socket.create_connection((\"github.com\", 443), 10), server_hostname=\"github.com\").version())"'
       - name: Install the version from before, from a clone
         run: |
           git branch -f to-be-tested HEAD

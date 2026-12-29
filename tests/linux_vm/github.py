@@ -1,8 +1,8 @@
-"""A made-up GitHub for the tests of an update: https on port 443 of the machine that runs the VM, with a certificate that
-the test VM is told to trust, and with releases made from this very commit. The VM believes that it is github.com.
+"""A made-up GitHub for the tests of an update: https on the machine that runs the VM, with a certificate that the test VM
+is told to trust, and with releases made from this very commit. The VM believes that it is github.com.
 
     python3 github.py make <folder>     the certificate and the releases (no root needed)
-    python3 github.py serve <folder>    port 443, and http on 8097 for the test itself: POST /serve {"name", "fault"}
+    python3 github.py serve <folder>    https on 8443 (the workflow leads port 443 there), and http on 8097 for the test itself: POST /serve {"name", "fault"}
 
 The releases have numbers after this commit's own. `next` and `after` are good ones. The others go wrong, each in its way."""
 
@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from linux import releases  # noqa: E402
 
+PORT = 8443
 NOW = {"name": "none", "fault": ""}
 BASE = "/ludahomelab/persistence-harness-linux/releases/"
 
@@ -146,7 +147,7 @@ def serve(folder: Path) -> None:
     GitHub.folder = folder
     secure = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     secure.load_cert_chain(folder / "github.crt", folder / "key.pem")
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", 443), GitHub)
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), GitHub)
     server.socket = secure.wrap_socket(server.socket, server_side=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     http.server.ThreadingHTTPServer(("0.0.0.0", 8097), Asked).serve_forever()
