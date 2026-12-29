@@ -67,8 +67,8 @@ the same as they were, so you only need those that you have not done yet.
 
 ## An update of a VM that is set up already
 
-34. **On the page: look at Run Management and write down which runs there are. Click Stop. Then do steps 1 to 5 of "Updates" in the
-    guide.** Expected: `sudo ./install.sh` ends with "Done".
+34. **On the page: look at Run Management and write down which runs there are. Click Stop. Then do steps 1 to 4 of "In the text
+    console" in step 11 of the guide.** Expected: `sudo ./install.sh` ends with "Done".
 35. **Load the page again.** Expected: the same runs, and under Run Management a tab "Other AI".
 36. **Open "Other AI".** Expected: it offers to invite or to join. It does not say that something is missing.
 37. **Start the run and ask it: "What did you do before today?"** Expected: it remembers, and files on its desktop are still there.
@@ -102,6 +102,14 @@ need a version with "Other AI".
     "Connected". The two texts are gone on this side only. New ones go both ways, and "Delivered" is true: look on the other page.
 54. **Click Disconnect.** Expected: ended here at once, and there within a minute.
 55. **Only if you have a VPS: 39 to 46 again with its `https` address.** Expected: the same. The AI in the VM is refused there too.
+
+## A new version from the page (when there is one)
+
+56. **On the page, Settings, Application, look at "Version", then click Check now.** Expected: a number such as `1.2.1-1 for Linux` with a
+    build. "Check now" says that it is the newest one, or offers a newer one.
+57. **When one is offered: start a run, then click Update now on your phone or laptop.** Expected: the run works on while it is loaded.
+    Then the page is gone for less than a minute, says that the version is installed, and the run goes on by itself.
+58. **Load the page again and look at "Version" and at Run Management.** Expected: the new number, and the same runs.
 
 ## If one fails
 

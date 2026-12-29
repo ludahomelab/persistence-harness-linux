@@ -372,28 +372,51 @@ also take away texts that the other one then never gets.
 
 ## 11. Updates
 
-Debian, now and then, in the text console, with the run stopped:
+Runs, models, settings, checkpoints and devices stay, whichever way you update.
 
-```
-sudo apt update
-```
+**Which version is there?** On the page: **Settings**, **Application**, the line **Version**, such as
+`1.2.1-1 for Linux, build 1a2b3c4 (made from Windows version 1.2.1)`. The Linux version counts by itself: `1.2.1-2` is the second one made
+from Windows version 1.2.1. In the text console, `sudo persistence-harness status` says the same.
 
-```
-sudo apt full-upgrade
-```
+### Persistence Harness, on the page
 
-Then **Reboot** in Proxmox. **Do this at least monthly.** The kernel is the wall between the AI and the harness, and its
-repairs come this way.
+This works from version `1.2.1-1` on. If your page shows only `1.2.1`, do it [in the text console](#persistence-harness-in-the-text-console)
+one last time.
 
-**Persistence Harness, on a VM that is set up already.** Runs, models, settings, checkpoints and devices stay. It takes about ten
-minutes.
+1. When there is a new version, the page says **"Version ... is available"**. It looks once a day. To look at once: **Settings**,
+   **Application**, **Check now**.
+2. If you want a way back to the whole VM as it is now, take a snapshot in Proxmox first (**Snapshots**, **Take Snapshot**, with the VM
+   shut down or **Include RAM** unticked). The update itself does not need it.
+3. Click **Update now**, on any of your devices.
+4. The new version is downloaded, checked and made ready. The run works on meanwhile.
+5. Then the run is stopped and saved, as by **Stop**, and the page is gone for some seconds, on a slow machine for a minute.
+6. The page says **"Version ... is installed"**. Load it again. If a run was at work, it goes on by itself. One that was stopped stays
+   stopped.
+
+Nothing is ever installed without that click. **Look for new versions**, in the same place, switches the looking off.
+
+**If something goes wrong,** the page says what, and the version you had is in use:
+
+| What | What happens |
+|---|---|
+| No connection, a damaged download, too little free space | Nothing was changed, and the run never noticed. |
+| The run does not end within 15 minutes after it was asked to | It is not cut. Nothing was changed. |
+| The new version does not show its page within 4 minutes | The one before comes back, with its databases and settings, and the run goes on. |
+| The VM is restarted or loses its power in the middle | The same, at the next start of the VM. |
+
+It needs up to 1.5 GB of free disk space while it is at work, more if your runs' archives are large, and gives it back afterwards. It
+cannot take a snapshot in Proxmox for you: nothing in a VM can. So if a new version works but you do not like it, the way back is your own
+snapshot or backup.
+
+### Persistence Harness, in the text console
+
+This goes on working beside the button. Neither takes away what the other installed.
 
 1. On the page, click **Stop** and wait until it says that the run is stopped. The installer refuses to go on while a run is at
    work, and then changes nothing.
 2. In Proxmox, click the VM, **Shutdown**, and wait until it is off. Then **Snapshots**, **Take Snapshot**, with a name such as
-   `before-update`. This is your way back.
-3. Click **Start**. The run stays stopped, because you stopped it.
-4. Open the text console (arrow beside **Console**, **xterm.js**), sign in, and type these three lines:
+   `before-update`. Click **Start**. The run stays stopped, because you stopped it.
+3. Open the text console (arrow beside **Console**, **xterm.js**), sign in, and type these three lines:
 
 ```
 cd ~/persistence-harness-linux
@@ -407,12 +430,29 @@ git pull
 sudo ./install.sh
 ```
 
-5. At the end it says **Done**.
-6. Load the page again on each device. Look at **Run Management**: your runs are there. Click **Start**.
-7. After a day or two without trouble, delete the snapshot in Proxmox. While it is there, every changed block is kept twice.
+4. At the end it says **Done**. Load the page again on each device and click **Start**.
+5. After a day or two without trouble, delete the snapshot in Proxmox. While it is there, every changed block is kept twice.
 
-**If it says "Not finished",** it says why, and your runs are untouched. Put that right and type the last line again. If that does not
-help, click the snapshot and **Rollback** with the VM off: then everything is as it was before, the runs too.
+`git pull` brings the newest work, which can be a little ahead of the newest version that the page offers. If you forget it, the installer
+notices that its folder is older than what is installed, and changes nothing.
+
+**If it says "Not finished",** it says why, and the version from before is in use, with your runs. Put that right and type the last line
+again. If that does not help, click the snapshot and **Rollback** with the VM off: then everything is as it was before, the runs too.
+
+### Debian
+
+Now and then, in the text console, with the run stopped:
+
+```
+sudo apt update
+```
+
+```
+sudo apt full-upgrade
+```
+
+Then **Reboot** in Proxmox. **Do this at least monthly.** The kernel is the wall between the AI and the harness, and its
+repairs come this way. No button on the page does it.
 
 The Debian in the AI's own computer is a separate one. An existing run keeps its own copy, and the AI can update it itself.
 

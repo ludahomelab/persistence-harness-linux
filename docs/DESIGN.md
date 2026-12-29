@@ -141,7 +141,7 @@ elsewhere: at home by a private number, or on the internet with https. It is the
                               └── it does: the old one is deleted. It does not: the old one is back
 
 The order, the journal and the way back are in `linux/transaction.py`, which the installer by hand uses as well.
-[UPDATES.md](UPDATES.md) is the guide, and [DECISIONS.md](DECISIONS.md#updates-from-the-page) has the reasons.
+[Step 11](SETUP-PROXMOX.md#11-updates) is the guide, and [DECISIONS.md](DECISIONS.md#updates-from-the-page) has the reasons.
 
 ## The page from other computers
 
