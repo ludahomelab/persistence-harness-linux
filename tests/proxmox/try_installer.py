@@ -359,8 +359,8 @@ def plain() -> None:
         {"vmid": None, "storage": "zfs-thin", "bridge": "vmbr1", "vlan": "30", "hostname": "harness-one"},
         {"vmid": "4711", "storage": "folder", "hostname": "harness-two"},
         {"vmid": None, "storage": "btr", "name": "Third-VM", "hostname": "third-vm"},
-        {"vmid": None, "storage": "lvm-thick", "hostname": "harness-two-2"},
-        {"vmid": None, "storage": "zfs-thick", "hostname": "harness-two-3"},
+        {"vmid": None, "storage": "lvm-thick", "name": "fourth-vm", "hostname": "fourth-vm"},
+        {"vmid": None, "storage": "zfs-thick", "name": "fifth-vm", "hostname": "fifth-vm"},
     ]
     if os.environ.get("ROUNDS"):
         rounds = [rounds[int(number)] for number in os.environ["ROUNDS"].split(",")]
