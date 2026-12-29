@@ -18,10 +18,11 @@ from pathlib import Path
 SITE = "/opt/persistence-harness-python/lib"
 SEEN = Path("/var/lib/persistence-harness/seen-by-the-test")
 HOOK = r"""
-import json, os, re, sys, threading, traceback
+import json, os, re, sys, threading, time, traceback
 SEEN = "/var/lib/persistence-harness/seen-by-the-test"
 LIVE = re.compile(r"/data/storage/[^/?]+/[^/?]+/data/(?:machine-files/)?[^/?]+\.db(?:-wal|-shm)?(?=$|\?)")
 busy = threading.local()
+BEGAN = time.time_ns()  # a number of a program comes back after a restart of the VM
 def watch(event, args):
     if event not in ("open", "sqlite3.connect") or getattr(busy, "now", False):
         return
@@ -32,7 +33,7 @@ def watch(event, args):
     busy.now = True
     try:
         at = [f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in traceback.extract_stack(limit=9)[:-1]]
-        with open(f"{SEEN}/{os.getpid()}.jsonl", "a") as out:
+        with open(f"{SEEN}/{BEGAN}-{os.getpid()}.jsonl", "a") as out:
             out.write(json.dumps({"event": event, "what": said, "at": at, "program": " ".join(sys.orig_argv)[:160]}) + "\n")
     except OSError:
         pass
@@ -56,11 +57,25 @@ def name(what: str) -> str:
     return what.removeprefix("file:").partition("?")[0]
 
 
+def read(file: Path) -> tuple[list, int]:
+    """The lines of one program, and how many a power cut spoiled: zeros where the disk had not written yet, or a last
+    line that is cut off. Any other line that cannot be read is an error."""
+    rows, spoiled, lines = [], 0, file.read_bytes().split(b"\n")
+    for number, line in enumerate(lines):
+        if not line:
+            continue
+        if b"\0" in line or (number == len(lines) - 1):
+            spoiled += 1
+            continue
+        rows.append(json.loads(line))
+    return rows, spoiled
+
+
 def said() -> int:
-    programs, plain, both, writers = 0, Counter(), Counter(), Counter()
+    programs, lost, plain, both, writers = 0, 0, Counter(), Counter(), Counter()
     for file in SEEN.glob("*.jsonl"):
-        rows = [json.loads(line) for line in file.read_text().splitlines()]
-        programs += 1
+        rows, spoiled = read(file)
+        programs, lost = programs + 1, lost + spoiled
         by_sqlite = {name(row["what"]) for row in rows if row["event"] == "sqlite3.connect"}
         for row in rows:
             what, at = name(row["what"]), " < ".join(reversed(row["at"][-4:]))
@@ -74,7 +89,8 @@ def said() -> int:
         for line, times in found.most_common(40):
             print(f"   {times:5} {line[:330]}")
     good = programs and not both
-    print(f"{'PASS' if good else 'FAIL'}  no program opens a database of a run as a plain file while it has it open: {programs} programs looked at")
+    print(f"{'PASS' if good else 'FAIL'}  no program opens a database of a run as a plain file while it has it open: {programs} programs looked at, "
+          f"{lost} lines lost to a power cut")
     return 0 if good else 1
 
 
