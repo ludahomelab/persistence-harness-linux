@@ -29,7 +29,7 @@ from functools import cache
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from . import owner
+from . import owner, place
 from .config import Settings
 from .control import Control
 from .fixture_targets import direct
@@ -207,6 +207,32 @@ class OwnerAutomation:
         except Exception:
             raise AutomationUnavailable("The run or the owner's folder is unavailable.") from None
         self.run_key = None if route[-1] is None else self._key(route)
+        if self.run_key is not None:
+            with suppress(AutomationUnavailable):
+                self._renew()
+
+    def _renew(self) -> None:
+        """The messages and the schedule that this run had when the number of its disk was still
+        written down with it (place.known_before) are its own from here on."""
+        with self._open() as db:
+            query = "SELECT run_key FROM messages UNION SELECT run_key FROM checks"
+            others = {key for (key,) in db.execute(query)} - {self.run_key} if db is not None else ()
+        if not others:
+            return
+        found = []
+
+        def registered(text: str) -> bool:
+            if (key := hashlib.sha256(text.encode()).hexdigest()[:32]) in others:
+                found.append(key)
+            return bool(found)
+
+        if place.known_before(lambda: repr(_route(self._life)), registered):
+            with self._open(write=True) as db:
+                for table in ("messages", "checks"):
+                    db.execute(
+                        f"UPDATE OR IGNORE {table} SET run_key=? WHERE run_key=?",
+                        (self.run_key, *found),
+                    )
 
     def _begun(self) -> None:
         if self.run_key is None:

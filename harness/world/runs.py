@@ -51,6 +51,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator, Optional
 
+from .. import place
+
 
 MARK = "HARNESS_RUN"
 FOLDER = "cut-runs"
@@ -174,6 +176,7 @@ class Ledger:
         self._local = threading.local()
         self._lock = threading.Lock()
         self._acting: set[str] = set()
+        self._judged: dict[str, bool] = {}
 
 
 
@@ -260,6 +263,9 @@ class Ledger:
 
     def _identity(self) -> str:
         """Bind records to the directory across restarts, without storing host paths."""
+        return hashlib.sha256(os.fsencode(self._location())).hexdigest()
+
+    def _location(self) -> str:
         info = self.folder.lstat()
         if (
             not stat.S_ISDIR(info.st_mode)
@@ -267,9 +273,17 @@ class Ledger:
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
         ):
             raise OSError("cut-run directory identity unavailable")
-        created = getattr(info, "st_birthtime_ns", None)
-        location = f"{info.st_dev}:{info.st_ino}:{created}:{self.folder.absolute()}"
-        return hashlib.sha256(os.fsencode(location)).hexdigest()
+        created = place.made(self.folder, info)
+        return f"{place.disk(info)}:{info.st_ino}:{created}:{self.folder.absolute()}"
+
+    def _own_before(self, ledger) -> bool:
+        """A record from the time when the number of the disk was in it (place.known_before)."""
+        if ledger not in self._judged:
+            self._judged[ledger] = place.known_before(
+                self._location,
+                lambda text: hashlib.sha256(os.fsencode(text)).hexdigest() == ledger,
+            )
+        return self._judged[ledger]
 
     def entries(self) -> list[dict]:
         """Readable records of this ledger, oldest first."""
@@ -294,7 +308,8 @@ class Ledger:
                     and type(r.get("began")) in (int, float)
                     and math.isfinite(r["began"])
                 ):
-                    if r.get("ledger") == identity:
+                    ledger = r.get("ledger")
+                    if ledger == identity or isinstance(ledger, str) and self._own_before(ledger):
                         out.append(r)
                     else:
                         unverified += 1

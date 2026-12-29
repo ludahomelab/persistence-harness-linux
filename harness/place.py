@@ -15,10 +15,17 @@ Every name of NEEDED has its line. An empty value says that there is none. Anyth
 these rules, and the whole file counts as unread: a start is refused, and a stop goes on with what
 the run's own settings and the list of processes show, and ends as NOT KNOWN."""
 
+import ctypes
 import os
 import re
+import struct
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
+from functools import cache
+from itertools import product
 from pathlib import Path
 
 POINTER = "place-pointer.txt"
@@ -47,6 +54,118 @@ def _full_path(value: str) -> bool:
     if not value.startswith("/") or "\x00" in value or value == "/":
         return False
     return ".." not in Path(value).parts
+
+
+# ---- which file a file is ------------------------------------------------------------------------
+#
+# Off Windows the number of a disk (st_dev) is given anew at each start of the computer, in the order in which the disks
+# answer. So nothing that is written down may hold it. A file is known by its own number and by the moment it was made:
+# both lie on the disk with it, stay through a restart, a move of the whole disk and a restored copy of the whole
+# computer, and are others for a copy of the file. Until Linux version 1.2.1-1 the number of the disk was written
+# down. `known_before` recognizes what was registered then.
+
+_as_before: ContextVar[bool] = ContextVar("as_before", default=False)
+_SLOT = re.compile(r"<disk ([0-9]+)>")
+_BIRTH, _NOT_FOLLOWED, _HERE = 0x800, 0x100, -100
+
+
+class _Slot(int):
+    """The number of a disk, in a text where another one is to be tried in its place."""
+
+    def __repr__(self) -> str:
+        return f"<disk {int(self)}>"
+
+    __str__ = __repr__
+
+    def __format__(self, _spec: str) -> str:
+        return repr(self)
+
+
+def disk(info: os.stat_result) -> int:
+    """The number of a file's disk, where it goes on meaning the same disk."""
+    if sys.platform == "win32":
+        return info.st_dev
+    return _Slot(info.st_dev) if _as_before.get() else 0
+
+
+class Exchanged(OSError):
+    """Another file came to stand under this name between two looks at it."""
+
+
+@cache
+def _statx():
+    call = ctypes.CDLL(None, use_errno=True).statx
+    call.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_uint, ctypes.c_char_p)
+    return call
+
+
+def made(path: Path, info: os.stat_result) -> int | float | None:
+    """When a file was made. None: its file system does not write that down. On Linux Python does not tell it, so the
+    system is asked, by the name: a file is never opened for this (closing it would take away its locks)."""
+    if sys.platform != "linux":
+        found = getattr(info, "st_birthtime_ns", None)
+        return found or (None if _as_before.get() else getattr(info, "st_birthtime", None))
+    if _as_before.get():
+        return None
+    said = ctypes.create_string_buffer(256)
+    if _statx()(_HERE, os.fsencode(path), _NOT_FOLLOWED, _BIRTH, said):
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), str(path))
+    mask, inode = *struct.unpack_from("=I", said, 0), *struct.unpack_from("=Q", said, 32)
+    if inode != info.st_ino:
+        raise Exchanged(f"{path} was exchanged while it was looked at")
+    seconds, nanoseconds = struct.unpack_from("=qI", said, 80)
+    return seconds * 10**9 + nanoseconds if mask & _BIRTH else None
+
+
+@contextmanager
+def _before():
+    token = _as_before.set(True)
+    try:
+        yield
+    finally:
+        _as_before.reset(token)
+
+
+@cache
+def _numbers() -> tuple[int, ...]:
+    """The numbers that a disk of a virtual or a real computer can have."""
+    if sys.platform == "darwin":
+        return tuple(range(0x1000000, 0x1000080))
+    kinds = [(8, 256), *((kind, 256) for kind in (*range(65, 72), *range(128, 136), 7, 9, 179, 202, 230, *range(234, 255)))]
+    kinds += [(259, 1024), (0, 4096)]  # (NVMe; Btrfs, ZFS and others that have no number of their own)
+    return tuple(os.makedev(kind, place) for kind, most in kinds for place in range(most))
+
+
+def _beside(now: int) -> list[int]:
+    """The same part of the disks before and after this one: what a disk that was added moves it to."""
+    kind, place = os.major(now), os.minor(now)
+    return [os.makedev(kind, one) for one in range(place % 16, 256, 16)]
+
+
+def _may_have_been(now: list[int]) -> Iterator[tuple[int, ...]]:
+    yield tuple(now)
+    if len(now) == 1:
+        yield from ((one,) for one in _numbers())
+    elif len(now) == 2:  # (what is registered together lies on one disk, or on two)
+        yield from product(*map(_beside, now))
+        yield from ((one, now[1]) for one in _numbers())
+        yield from ((now[0], one) for one in _numbers())
+
+
+def known_before(text: Callable[[], str], registered: Callable[[str], bool]) -> bool:
+    """Whether this is what was registered when the number of the disk was still written down: `text` makes the text that
+    was registered, now, and `registered` says whether a text is the one. Only that number may be another one."""
+    if sys.platform == "win32":
+        return False
+    with _before():
+        now = text()
+    slots = sorted({int(one) for one in _SLOT.findall(now)})
+    for numbers in _may_have_been(slots) if slots else ():
+        was = dict(zip(slots, map(str, numbers), strict=True))
+        if registered(_SLOT.sub(lambda one: was[int(one[1])], now)):  # noqa: B023
+            return True
+    return False
 
 
 class PlaceError(Exception):
