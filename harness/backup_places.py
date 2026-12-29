@@ -13,6 +13,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import threading
 from contextlib import suppress
@@ -246,6 +247,8 @@ def missing(placed: Placed, used: bool = False) -> str:
     if not os.path.exists(placed.folder.anchor):
         return f"the drive {drive} is not there"
     if placed.made or used:
+        if not drive:  # (only Windows gives them letters)
+            return "it is not there any more (is its disk connected?)"
         return f"it is not there any more (is another drive now {drive}?)"
     return ""
 
@@ -281,8 +284,8 @@ def problems(folder: str, *, apart: tuple[Path, ...] = (), home: Path | None = N
     """Why copies cannot be kept in this folder, or nothing. `apart`: folders it may not touch.
     `home`: as in `_parts`."""
     path = Path(folder)
-    if not place._PATH.fullmatch(folder):
-        like = "a drive of this PC, like E:\\Copies" if os.name == "nt" else "this machine, like /srv/copies"
+    if not place._full_path(folder):
+        like = "a drive of this PC, like E:\\Copies" if os.name == "nt" else "this machine, like /mnt/backups"
         return [f"Give a full path on {like}."]
     inside = any(path.is_relative_to(part) for part in _parts(home))
     if inside or any(path.is_relative_to(p) or p.is_relative_to(path) for p in apart):
@@ -293,6 +296,13 @@ def problems(folder: str, *, apart: tuple[Path, ...] = (), home: Path | None = N
     linked = os.path.normcase(os.path.realpath(there)) != os.path.normcase(str(there))
     if linked or not there.is_dir():
         return ["A link leads elsewhere on this path, or a file has this name."]
+    if os.name != "nt" and not os.access(there, os.W_OK | os.X_OK):
+        if os.statvfs(there).f_flag & os.ST_RDONLY:
+            return [f"Nothing may be written in {there}. Choose a folder elsewhere, like /mnt/backups."]
+        return [
+            f"The harness may not write in {there}. Type this once in the VM's console, then save again: "
+            f"sudo install -d -m 700 -o persistence -g persistence {shlex.quote(str(path))}"
+        ]
     try:
         free = shutil.disk_usage(there).free
     except OSError:

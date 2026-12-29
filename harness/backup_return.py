@@ -113,7 +113,7 @@ def lost(parents: list[Path]) -> list[Lost]:
     for folder in (one for parent in parents for one in _inside(parent)):
         with suppress(OSError, ValueError, KeyError, TypeError, RecursionError, LifeError):
             named = _small(folder / backup.LIFE_MARK).decode().strip()
-            if not place._PATH.fullmatch(named):
+            if not place._full_path(named):
                 continue
             data = Path(named)
             copies, _ = backup.kept_copies(folder, _ENTRIES)

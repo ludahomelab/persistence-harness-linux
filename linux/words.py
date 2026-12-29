@@ -54,7 +54,16 @@ SENTENCES = (
      "Run the installer again in the VM's console: sudo ./install.sh, in the folder you installed from."),
     # health, storage
     ("In PowerShell, in the project folder:", "In the VM's console:"),
-    ('placeholder: "E:\\\\Backups"', 'placeholder: "/var/lib/persistence-harness/backups"'),
+    ('placeholder: "E:\\\\Backups"', 'placeholder: "/mnt/backups"'),
+    ('`${b.where.drive || "?"}${b.where.same_drive ? ", the same drive as the run. If that drive fails, both are gone." : ""}`',
+     '`${b.where.same_drive ? "the same disk as the run. If that disk fails, both are gone." : "another disk than the run"}`'),
+    ("on the same drive. Another drive is safer.", "on the same disk. A folder on a second disk of the VM is safer."),
+    ("This is the same drive as the runs. If that drive fails, both are gone.", "This is the same disk as the runs. If that disk fails, both are gone."),
+    ("The same drive as the run.", "The same disk as the run."),
+    ("of backups that this Windows account may not open. That is so after a new installation of Windows. ",
+     "of backups that the harness's own account may not open. That is so after the harness was installed in a new VM. "),
+    ("start PowerShell as administrator, run ${d.locked.length > 1 ? \"these lines\" : \"this line\"}, then open this page again:",
+     "type ${d.locked.length > 1 ? \"these lines\" : \"this line\"} in the VM's console, then open this page again:"),
     # remote access
     ("Install it from its website and sign in there, then come back.", "The setup guide says how to install it in this VM."),
     ("Open Tailscale from its icon beside the clock and sign in. Then check again.", "Type “sudo tailscale up” in the VM's console and sign in. Then check again."),

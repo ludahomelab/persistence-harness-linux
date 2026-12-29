@@ -2,7 +2,9 @@
 run, chosen for new ones, changed for a stopped one, and a lost run brought back from a copy.
 Every other window learns only which drive it is (ui/storage.py), never a path."""
 
+import os
 import re
+import shlex
 from pathlib import Path
 
 from harness import backup, backup_places, backup_return
@@ -53,7 +55,9 @@ def where(s) -> dict:
 
 def _locked(folder: Path) -> dict:
     """The line that opens this one folder to the account that looks at the page now. For
-    PowerShell as administrator."""
+    PowerShell as administrator, or for the console of a Linux VM."""
+    if os.name != "nt":
+        return {"folder": str(folder), "line": f"sudo chown -R persistence: {shlex.quote(str(folder))}"}
     path = _QUOTES.sub(r"\g<0>\g<0>", str(folder))
     return {
         "folder": str(folder),
@@ -117,7 +121,8 @@ class Copies:
         folder, yes = body.get("folder"), body.get("open") is True
         if body.keys() - {"open"} != {"folder"} or type(folder) is not str:
             raise CopiesRefused("Unexpected fields.")
-        folder = folder.strip().rstrip("\\")
+        folder = folder.strip()
+        folder = folder.rstrip("\\") if os.name == "nt" else folder.rstrip("/") or folder[:1]
         if folder and (wrong := backup_places.problems(folder, apart=self._apart)):
             raise CopiesRefused(" ".join(wrong))
         if folder and not yes and backup_places.can_close(Path(folder)) is False:

@@ -165,6 +165,10 @@ A **backup** is something else. The program makes a small one of the run every d
 does not help when the VM is lost. For that, back up the whole VM in Proxmox. It then holds everything:
 the runs, the checkpoints, the AI's computer and your settings.
 
+The small ones can also go to a second disk of the VM: under Settings, "Storage folder", give its folder,
+like `/mnt/backups`. If the program may not write there yet, the page shows the one line that allows it.
+A run whose own folder is lost then stands under "Run Management", and "Bring back" makes it again.
+
 **Deleting:** "Move to Trash" beside a run in "Run Management". One that works is
 stopped and saved first. It stays in Trash for 7 days. Then it is gone for good.
 

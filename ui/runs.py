@@ -1334,7 +1334,8 @@ class Runs:
         with suppress(LifeError, OSError, ValueError):
             placed, _ = backup.given(life_settings(folder, reach=False))
             if placed is not None and placed.folder.is_dir():
-                return [STAY.format(drive=placed.folder.drive)]
+                drive = placed.folder.drive  # (only Windows gives them letters)
+                return [STAY.format(drive=drive) if drive else STAY.replace(" on {drive}", "")]
         return []
 
     def _movable(self, entry: Entry, what: str) -> None:
