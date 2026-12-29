@@ -388,10 +388,12 @@ def computer() -> int:
         check("the AI's computer is as it was at the checkpoint", got and "before-the-checkpoint" in got["last"], got["last"] if got else progress())
         page.post("/api/power/stop", {"machine": True})
         off()
-        until(lambda: not page.plain("/api/checkpoints")[1].get("work"), 60)
-        status, said = page.post("/api/checkpoints", {"run_id": saved["run_id"], "name": "made-up-stopped"})
-        done = until(ended, 240) or {}
-        check("a checkpoint of the stopped run is saved", any(row["name"] == "made-up-stopped" for row in done.get("checkpoints", [])), json.dumps([status, said, done.get("result")])[:900])
+        for n in (1, 2, 3):  # (as on the page, where Save can be pressed once the run and its computer are seen to be off)
+            offered = until(lambda: page.plain("/api/checkpoints")[1].get("save_available"), 60)
+            status, said = page.post("/api/checkpoints", {"run_id": saved["run_id"], "name": f"made-up-stopped-{n}"})
+            done = until(ended, 240) or {}
+            check(f"checkpoint {n} of the stopped run is saved", offered and any(row["name"] == f"made-up-stopped-{n}" for row in done.get("checkpoints", [])),
+                  json.dumps([offered, status, said, done.get("status"), done.get("result")])[:900])
         for n in (8, 9):  # (the page has the archive open all the while)
             press_start()
             got = asked(f"echo end-$(({n}+{n}))", f"end-{2 * n}", 300)
