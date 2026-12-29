@@ -1,0 +1,23 @@
+name: Two VMs
+
+# Tries the way in for the tests with two VMs (docs/TWO-VMS.md), and that nothing of it stays, with two containers.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tests/two_vms/**', '.github/workflows/two-vms.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  access:
+    name: access
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: tests/two_vms/try_access.sh

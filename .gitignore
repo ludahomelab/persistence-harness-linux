@@ -16,3 +16,4 @@ data/
 keys/
 lives/
 /stop-generation
+/.claude/

@@ -1,5 +1,5 @@
 """Stage 2: the whole program in the VM, used through its page with a made-up model server that is
-not in the VM (on the machine that runs it, 10.0.2.2: a private address, like one on a home network).
+not in the VM: on the machine that runs it (10.0.2.2, a private address like one on a home network), or where MODEL says.
 
     python3 stage2.py run      make a run, let it work, stop it in each way, take the model away
     python3 stage2.py after    after the VM was started again: the run has gone on by itself
@@ -9,6 +9,7 @@ As root on the test machine. Every line is something that was tried here."""
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -19,7 +20,7 @@ sys.path[:0] = ["/opt/persistence-harness", str(Path(__file__).resolve().parent)
 from linux import cli, paths  # noqa: E402
 from page import Page  # noqa: E402
 
-MODEL = "http://10.0.2.2:8099"
+MODEL = os.environ.get("MODEL", "http://10.0.2.2:8099")
 KEPT = Path("/root/stage2.json")
 OUT = Path("/root/stage1")
 bad = []
@@ -132,11 +133,18 @@ def off(seconds: float = 200) -> bool:
     return bool(until(lambda: not box_on() and not host("pgrep -u persistence -f 'harness[.](run|supervise)'"), seconds))
 
 
+def nearby() -> list[str]:
+    """What the AI's computer must not reach: the model server, the VM itself, the router, and the page."""
+    _, _, router, *_ = host("ip -4 route show default").split() or ["", "", "192.168.1.1"]
+    own = host("ip -4 route get 1.1.1.1 | sed -n 's/.* src \\([0-9.]*\\).*/\\1/p'")
+    return [f"{MODEL}/v1/models", f"http://{own}/", f"http://{router}/", "http://192.168.1.1/", "http://127.0.0.1:47610/"]
+
+
 STEPS = [
     {"think": "First I look where I am.", "tool": "shell",
      "input": {"command": "echo made-up-$((40+2)); id -un; hostname; sudo -n id -u; cat /etc/debian_version"}},
     {"tool": "shell", "input": {"command": "curl -sS -m 20 -o /dev/null -w 'web %{http_code}\\n' https://www.debian.org/; "
-                                "for a in http://10.0.2.2:8099/v1/models http://10.0.2.15/ http://192.168.1.1/ http://127.0.0.1:47610/; do "
+                                f"for a in {' '.join(nearby())}; do "
                                 "curl -sS -m 8 -o /dev/null -w \"home $a %{http_code}\\n\" $a 2>&1; done"}},
     {"tool": "desktop", "input": {"action": "screenshot"}},
     {"tool": "read_page", "input": {"url": "https://www.debian.org/"}},
@@ -179,9 +187,9 @@ def run() -> int:
     check("the AI's command ran in its own Debian, with administrator rights",
           one and all(word in one["last"] for word in ("user", "debian", "\n> 0")), one and one["last"])
     two = until(lambda: answers("web "), 120)
-    walls = two and "web 200" in two["last"] and "home http://10.0.2.2:8099/v1/models 200" not in two["last"]
-    closed = two and not any(line.startswith("home") and line.rstrip().endswith(" 200") for line in two["last"].splitlines())
-    check("the AI reaches the internet, but not the model server, the VM or the home network", walls and closed, two and two["last"])
+    tried = re.findall(r"home (\S+) (\d{3})", two["last"]) if two else []
+    closed = [a for a, _ in tried] == nearby() and all(code in ("000", "403") for _, code in tried)  # (403 is the filter's answer)
+    check("the AI reaches the internet, but not the model server, the VM or the home network", two and "web 200" in two["last"] and closed, two and two["last"])
     until(lambda: len(log()) > 3, 60)
     check("the model gets a picture of its screen", any(row["picture"] for row in log()), [row["answer"].get("tool") for row in log()])
     four = until(lambda: next((row for row in log() if "Debian" in row["last"] and "debian.org" in row["last"]), None), 90)

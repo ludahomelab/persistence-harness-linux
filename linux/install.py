@@ -34,7 +34,7 @@ GRUB_SERIAL_COMMAND="serial --speed=115200 --unit=0 --word=8 --parity=no --stop=
 """
 # Not for Linux, or Debian has it anyway.
 NOT_NEEDED = ("colorama", "win32_setctime")
-NOT_COPIED = shutil.ignore_patterns(".git", "__pycache__", "*.pyc", ".github", "*.zip")
+NOT_COPIED = shutil.ignore_patterns(".git", ".claude", "__pycache__", "*.pyc", ".github", "*.zip")
 
 
 class InstallError(Exception):
