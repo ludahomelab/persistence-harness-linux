@@ -146,6 +146,11 @@ a VM on GitHub's machines, not a computer of its own.
 | **Stopped and failed** | Cancelled at each box, stopped with Ctrl+C at each step, the window closed, no address in the VLAN, a wrong image, Proxmox refusing in the middle, the VM switched off under its hands, two at once with the same ID. Nothing stayed, and the VMs, programs, settings and network of that Proxmox were as before. |
 | **While the harness installs** | Without internet it offers to go on where it was. When the window is closed, the installation goes on in the VM. |
 
+**Crashes that belong to the test machines, most likely.** In three of about fifty new VMs, all three on Intel machines of GitHub, a program or Debian's kernel in the
+new VM crashed at random. The script stopped and said so each time. A load test of processor, memory and disk on three such machines then found memory that changed by itself on
+one of them, and that was in a VM with none of the guide's settings in question (no balloon, no discard, no iothread, a plain processor type). With the guide's settings it found
+nothing. So the settings are not the cause, and a VM in a VM in a VM probably is. If a VM on your own Proxmox ever crashes at random, that should be looked into.
+
 **Not tried:** a Proxmox on a computer of its own, a cluster, Ceph, a network share as storage, SDN networks, and Proxmox VE 8, which it refuses.
 
 **Would community-scripts.org take it?** Not as it is. New scripts go to their repository for trying out first, have to use their shared parts,
