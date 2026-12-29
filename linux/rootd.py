@@ -156,7 +156,7 @@ class Box:
                     # the program that takes too much)
                     f"MemoryMax={memory_mb}M",
                     "MemorySwapMax=0", f"CPUQuota={cpus * 100}%")
-                run("systemctl", "start", paths.BOX_UNIT, seconds=90)
+                run("systemctl", "start", paths.BOX_UNIT, seconds=150)  # (the screen has 60 seconds, then the box has 60)
                 said = show(paths.BOX_UNIT, "ControlGroup")["ControlGroup"]
                 if not re.fullmatch(r"(/[A-Za-z0-9@._-]+)+", said):
                     raise Refused("the box's group of processes is not known")

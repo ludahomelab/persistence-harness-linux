@@ -87,7 +87,10 @@ most of it), and the AI's idle desktop 0.25 GB. The installation took about 2 mi
 
 Five more faults were found by the Mac version, and all five were real here: a hard cut of a connection that was soft, a model's server on the
 internet that the AI's commands could open, backups in a folder of your choice, the rights of a file outside a run that was deleted, and a start that waited
-for the computer's own name. A sixth was found beside them. [FROM-WINDOWS.md](FROM-WINDOWS.md#five-faults-that-the-mac-version-found-and-how-they-stood-here)
+for the computer's own name. A sixth was found beside them. Then three more: the page could
+show old or mixed entries after a checkpoint was loaded, or saved of a stopped run (the archive itself stayed whole in every try), a website of several
+machines was closed to the AI when one of them was down, and once in many rounds the AI's screen was not ready in ten seconds after a power cut, so the run did not go on
+by itself. It has a minute now. [FROM-WINDOWS.md](FROM-WINDOWS.md#five-faults-that-the-mac-version-found-and-how-they-stood-here)
 lists them with their commits.
 
 With Link, four faults in Link itself, which came with it from the Windows version, and one gap in the walls around it.

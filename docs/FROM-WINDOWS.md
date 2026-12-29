@@ -96,6 +96,8 @@ Found beside them:
 | What was wrong | Repaired in | For whom |
 |---|---|---|
 | A run could be deleted for good while another run still used a file in its folder. The look for that counted only paths with a drive letter. | `ffb95b8`, `refusal()` in `harness/run_removal.py` | **The Mac has it too.** Windows does not. |
+| A website with several addresses was closed to the AI when the first one did not answer: only that one was tried, for 15 seconds. Now up to three are tried, each one checked, logged and counted like a connection of its own, and the one that answers comes first from then on. The tests found it with www.debian.org, one of whose machines was down. | `7b9765d`, `open()` in `vm/egress_proxy.py` with `tests/test_web_filter.py` | **Windows has it too,** and the Mac where it uses this filter. |
+| After going back to a checkpoint, and after saving one of a stopped run, the page could show old or mixed entries, or "database disk image is malformed". Both opened the run's archive as a plain file while the page had it open, and closing that takes away SQLite's locks. | `9084d2e`. Going back: the Mac's repair (`a4be2b4`) with its second guard in `ui/db.py`. Saving: `_copy_apart()` in `scripts/checkpoint.py`, with `tests/test_open_archive.py` | **The Mac needs the second half.** Windows has other locks and is not touched. |
 
 ## Taken over since then, one by one
 
