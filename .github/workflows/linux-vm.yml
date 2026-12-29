@@ -111,6 +111,11 @@ jobs:
         timeout-minutes: 15
         if: ${{ !cancelled() && matrix.part == 'power' && steps.cut.outcome != 'skipped' }}
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py update'
+      - name: Backups on a second disk, and a run brought back from there
+        id: backups
+        timeout-minutes: 35
+        if: ${{ !cancelled() && matrix.part == 'power' && steps.cut.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py backups'
       - name: What it looked like
         if: always()
         run: |

@@ -22,6 +22,7 @@ APPLY = (
     "test_peer_runs",
     "test_peer_training",
     "test_server_address",
+    "test_shared_faults",
     "test_strata_server",
     "test_training_data",
     "test_training_lessons",

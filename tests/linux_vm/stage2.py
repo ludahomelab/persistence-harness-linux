@@ -3,6 +3,7 @@ not in the VM: on the machine that runs it (10.0.2.2, a private address like one
 
     python3 stage2.py run      make a run, let it work, stop it in each way, take the model away
     python3 stage2.py after    after the VM was started again: the run has gone on by itself
+    python3 stage2.py backups  another disk for the backups, and a run brought back from there
     python3 stage2.py before-cut | after-cut    around a power cut
 
 As root on the test machine. Every line is something that was tried here."""
@@ -411,9 +412,99 @@ def update() -> int:
     return 0
 
 
+def rows() -> list[dict]:
+    return page.plain("/api/runs")[1].get("runs", [])
+
+
+def backups() -> int:
+    """A second disk for the backups, chosen on the page. The run is then deleted for good, and comes back from there.
+    Meanwhile the AI's commands try the server of its own model, as if that stood on the internet."""
+    folder, where = "/mnt/backups", "/api/app/backups"
+    print(host("truncate -s 3G /root/second-disk.img && mkfs.ext4 -q /root/second-disk.img && mkdir -p /mnt/backups && "
+               "mount -o loop /root/second-disk.img /mnt/backups; findmnt /mnt/backups"))
+    status, said = page.post(where, {"folder": folder})
+    line = "sudo install -d -m 700 -o persistence -g persistence /mnt/backups"
+    check("a new disk is refused with the line that opens it to the harness", status != 200 and line in said.get("error", ""), json.dumps(said)[:400])
+    host(line)
+    status, said = page.post(where, {"folder": folder})
+    check("then a folder on it can be chosen", status == 200 and said["new_runs"] == folder and not said["problems"] and not said["same_drive"], json.dumps(said)[:500])
+    for wrong in ("/home/backups", "/etc/backups", "/var/lib/persistence-harness/data/backups"):
+        status, said = page.post(where, {"folder": wrong})
+        check(f"not {wrong}", status != 200 and said.get("error"), json.dumps(said)[:300])
+    one = next(row for row in rows() if row["open"])
+    life = Path(host(f"ls -d {paths.DATA}/storage/prepared/run-{one['id']}* {paths.DATA}/storage/*/*{one['id']}* 2>/dev/null | head -1"))
+    status, said = page.post(where + "/run", {"run_id": one["id"]})
+    check("the run that is there gets a folder on it", status == 200, json.dumps(said)[:500])
+    press_start()
+    model("/test/steps", [{"tool": "notes_add", "input": {"text": "The key lies under the third stone."}}])
+    page.post("/api/send", {"text": "Go on, please."})
+    got = asked("echo here-$((9+9))", "here-18", 300)
+    check("the run works", got, "" if got else progress())
+    began = time.monotonic()
+
+    settings = life / "life.toml"
+    before = settings.read_bytes() if settings.is_file() else b""
+    elsewhere = re.sub(rb'(?m)^server_url *=.*$', b'server_url = "https://example.com/v1"', before)
+    if check("(its settings are where they are looked for)", elsewhere != before, settings):
+        look = ("for a in https://example.com/ http://example.com/ https://www.debian.org/; do "
+                "curl -sS -m 20 -o /dev/null -w \"to $a %{http_code}\\n\" $a 2>&1; done; echo end-$((10+NUMBER))")
+        got = asked(look.replace("NUMBER", "10"), "end-20")
+        check("(an address on the internet is open to the AI)", got and "https://example.com/ 200" in got["last"], got and got["last"])
+        with settings.open("r+b") as file:  # (as if the model were served there: the same file, so its rights stay)
+            file.write(elsewhere)
+            file.truncate()
+        got = asked(look.replace("NUMBER", "11"), "end-21")
+        with settings.open("r+b") as file:
+            file.write(before)
+            file.truncate()
+        check("the server of its own model is shut to the AI's commands, on the internet too", got and "example.com/ 200" not in got["last"]
+              and "www.debian.org/ 200" in got["last"], got and got["last"])
+        got = asked(look.replace("NUMBER", "12"), "end-22")
+        check("(and open again for a run whose model stands elsewhere)", got and "https://example.com/ 200" in got["last"], got and got["last"])
+
+    made = until(lambda: host("ls /mnt/backups/*/life-*.db 2>/dev/null"), 900, 10)
+    check("a backup is made there", made, f"{time.monotonic() - began:.0f} s {made} {host('ls -laR /mnt/backups | head -40')}")
+    page.post("/api/power/stop", {"machine": True})
+    check("(stopped)", off())
+    host("umount /mnt/backups")
+    said = page.plain(where)[1]
+    row = next((row for row in said.get("runs", []) if row["run_id"] == one["id"]), {})
+    check("the disk is taken away: the page says so", "is its disk connected?" in str(row.get("problem")), json.dumps(said)[:600])
+    host("mount -o loop /root/second-disk.img /mnt/backups")
+
+    _, said = page.post("/api/runs/save", {"settings": {"name": "Another run", "own_computer": False}})
+    status, said = begin({**said["run"], "revision": said["revision"]})
+    until(lambda: any(row["open"] and row["name"] == "Another run" for row in rows()), 240)
+    until(lambda: (page.plain("/api/runs/start")[1] or {}).get("state") != "working", 240)
+    old = next(row for row in rows() if row["id"] == one["id"])
+    status, said = page.post("/api/runs/trash", {"id": old["id"], "revision": old["revision"]})
+    until(lambda: any(row["id"] == one["id"] for row in page.plain("/api/runs")[1].get("trash", [])), 60)
+    old = next((row for row in page.plain("/api/runs")[1].get("trash", []) if row["id"] == one["id"]), old)
+    status, said = page.post("/api/runs/delete", {"id": old["id"], "revision": old["revision"], "name": old["name"]})
+    gone = until(lambda: not life.exists() and not any(row["id"] == one["id"] for row in page.plain("/api/runs")[1].get("trash", [])), 120)
+    check("the run is deleted for good, with its folder", gone, json.dumps([status, said])[:600])
+    page.post("/api/power/stop", {"machine": True})
+    off()
+
+    said = page.plain(where)[1]
+    lost = said.get("lost", [])
+    if not check("it is found in the backups", [row["name"] for row in lost] == [one["name"]], json.dumps(said)[:900]):
+        return 1
+    status, said = page.post(where + "/return", {"key": lost[0]["key"]}, 900)
+    if not check("it is brought back from there", status == 200 and said.get("made"), json.dumps(said)[:900]):
+        return 1
+    back = next(row for row in rows() if row["name"] == said["made"]["name"])
+    status, said = begin(back)
+    got = asked("cat /memory/always-loaded.md; echo end-$((11+12))", "end-23", 400)
+    check("it works again, and still knows what it noted", got and "under the third stone" in got["last"], got["last"] if got else json.dumps([status, said])[:400] + progress())
+    page.post("/api/power/stop", {"machine": True})
+    check("(stopped at the end)", off())
+    return 0
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    {"run": run, "short": short, "after": after, "stays": stays, "computer": computer, "update": update, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
+    {"run": run, "short": short, "after": after, "stays": stays, "computer": computer, "update": update, "backups": backups, "before-cut": before_cut, "after-cut": after_cut}[sys.argv[1]]()
     takes()
     print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
     sys.exit(bool(bad))
