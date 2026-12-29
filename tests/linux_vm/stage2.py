@@ -108,7 +108,7 @@ def progress() -> str:
     print("start-progress:", json.dumps(page.post("/api/power/start-progress"))[:3000])
     print("runs/start:", json.dumps(page.plain("/api/runs/start"))[:1500])
     print("poll:", json.dumps(page.get("/api/poll")[1].get("status"))[:1500])
-    print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -40 | cut -c1-300; ls -la /var/lib/persistence-harness/machine/run; "
+    print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box -u ph-screen | tail -40 | cut -c1-300; ls -la /var/lib/persistence-harness/machine/run; "
                "cd /var/lib/persistence-harness; tail -n 25 data/storage/prepared/*/data/harness-log.txt data/storage/prepared/*/data/ALERT.txt data/host/*.log machine/logs/supervisor.log; "
                "ps -u persistence -o pid,etime,args | cut -c1-200"))  # fmt: skip
     return "(above)"
@@ -176,7 +176,7 @@ def run() -> int:
     check("the run is started from the page", status in (200, 202), json.dumps(said)[:400])
     first = until(lambda: log(), 240)
     if not check("the model is asked for its first reply", first, f"{time.monotonic() - began:.0f} s; {'' if first else progress()}"):
-        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -150"))
+        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box -u ph-screen | tail -150"))
         print(host(f"tail -n 60 {paths.MACHINE}/logs/*.log"))
         print(host("cd /var/lib/persistence-harness/data; ls -la storage/prepared/*/data storage/prepared/*/data/control host; tail -n 60 storage/prepared/*/data/harness-log.txt; "
                    "tail -n 40 storage/prepared/*/data/*.log host/*.log host/*.txt; ps -u persistence -o pid,stat,wchan:20,etime,args | cut -c1-250; cat /var/log/xx 2>/dev/null; "
@@ -299,7 +299,7 @@ def after_cut() -> int:
     on = until(lambda: answers("went-on-7"), 400)
     check("after a power cut the run has gone on by itself, with its files", on and "kept" in on["last"], on["last"] if on else "")
     if not on:
-        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -60; "
+        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box -u ph-screen | tail -60; "
                    "cat /var/lib/persistence-harness/data/host/continued.log /var/lib/persistence-harness/data/host/at-work.json"))  # fmt: skip
     status, said = page.post("/api/power/stop", {"machine": True})
     check("Stop after the power cut", status == 200 and off(), json.dumps(said)[:200])
@@ -310,8 +310,8 @@ def after() -> int:
     on = until(lambda: answers("went-on-7"), 300)
     check("after a new start of the VM the run has gone on by itself", on, on["last"] if on else "")
     if not on:
-        print(host("journalctl -b -1 --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -80"))
-        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box | tail -60; "
+        print(host("journalctl -b -1 --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box -u ph-screen | tail -80"))
+        print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box -u ph-screen | tail -60; "
                    "cat /var/lib/persistence-harness/data/host/continued.log /var/lib/persistence-harness/data/host/at-work.json"))  # fmt: skip
     gently = host("journalctl -b -1 --no-pager -u ph-app")
     check("the shutdown stopped the run gently before", "stopped gently" in gently, gently[-1500:])
