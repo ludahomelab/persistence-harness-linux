@@ -37,6 +37,9 @@ jobs:
           git archive --format=tar.gz -o /tmp/source.tgz HEAD
           python3 tests/linux_vm/vm.py put /tmp/source.tgz /root/
           python3 tests/linux_vm/vm.py run 'mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz && cd /root/source && time ./install.sh'
+      - name: Write down what every program of the harness opens
+        if: matrix.part != 'box'
+        run: python3 tests/linux_vm/vm.py run 'python3 -B /root/source/tests/linux_vm/opens.py on'
       - name: The AI's box alone (screen, walls, network)
         id: box
         if: matrix.part == 'box'
@@ -116,6 +119,10 @@ jobs:
         timeout-minutes: 35
         if: ${{ !cancelled() && matrix.part == 'power' && steps.cut.outcome != 'skipped' }}
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B /root/source/tests/linux_vm/stage2.py backups'
+      - name: No database of a run was opened as a plain file by a program that has it open
+        timeout-minutes: 3
+        if: ${{ !cancelled() && matrix.part != 'box' }}
+        run: python3 tests/linux_vm/vm.py run 'python3 -B /root/source/tests/linux_vm/opens.py said'
       - name: What it looked like
         if: always()
         run: |

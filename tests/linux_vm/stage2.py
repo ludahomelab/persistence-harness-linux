@@ -340,6 +340,15 @@ def asked(command: str, word: str, seconds: float = 240):
     return until(lambda: answers(word), seconds)
 
 
+def spoiled() -> str:
+    """What the page answers that reads the archive, where that is an error, and what the logs say of it."""
+    asked_for = {path: page.get(path) for path in ("/api/poll", "/api/health", "/api/storage", "/api/life")}
+    wrong = {path: str(said)[:200] for path, (status, said) in asked_for.items() if status != 200 or "malformed" in str(said)}
+    return (json.dumps(wrong) if wrong else "") + host(
+        "journalctl -b --no-pager | grep -h 'image is malformed' | tail -3; "
+        "grep -rhs 'image is malformed' /var/lib/persistence-harness/data --include='*.log' --include='*.txt' | tail -3")
+
+
 def computer() -> int:
     """What the AI does with its computer over time: a program, a restart, and back to a checkpoint."""
     press_start()
@@ -378,6 +387,17 @@ def computer() -> int:
         check("the AI's computer is as it was at the checkpoint", got and "before-the-checkpoint" in got["last"], got["last"] if got else progress())
         page.post("/api/power/stop", {"machine": True})
         off()
+        until(lambda: not page.plain("/api/checkpoints")[1].get("work"), 60)
+        status, said = page.post("/api/checkpoints", {"run_id": saved["run_id"], "name": "made-up-stopped"})
+        done = until(ended, 240) or {}
+        check("a checkpoint of the stopped run is saved", any(row["name"] == "made-up-stopped" for row in done.get("checkpoints", [])), json.dumps([status, said, done.get("result")])[:900])
+        for n in (8, 9):  # (the page has the archive open all the while)
+            press_start()
+            got = asked(f"echo end-$(({n}+{n}))", f"end-{2 * n}", 300)
+            check(f"the run works on, start {n - 7} after that", got, "" if got else progress())
+            page.post("/api/power/stop", {"machine": True})
+            off()
+        check("the page still reads the archive as it is", not spoiled(), spoiled())
     print(host("ls -ls --block-size=M /var/lib/persistence-harness/machine/disk /var/lib/persistence-harness/machine/disks"))
     return 0
 
