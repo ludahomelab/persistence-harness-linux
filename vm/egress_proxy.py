@@ -1335,7 +1335,7 @@ class Rule:
         if self.relays.problem:
             raise Refused(self.relays.problem, shown=NO_CONNECTION, category="for now")
         if self.relays.is_name(host):
-            raise Refused(f"{host} is the relay of the harness's own connection to another AI",
+            raise Refused(f"{host} is the relay of the harness's own connection to another AI, or its model's server",
                           shown=f"not allowed: {host} cannot be reached from here")
 
     def check(self, ip_text: str, port: int) -> str:
@@ -1352,7 +1352,7 @@ class Rule:
             raise Refused(f"{ip} is an address of this PC itself",
                           shown=f"not allowed: {ip} cannot be reached from here")
         if self.relays is not None and self.relays.is_address(str(ip)):
-            raise Refused(f"{ip} is the relay of the harness's own connection to another AI",
+            raise Refused(f"{ip} is the relay of the harness's own connection to another AI, or its model's server",
                           shown=f"not allowed: {ip} cannot be reached from here")
         self.uplink.check_way_out()
         self.uplink.check_known()
@@ -2132,8 +2132,9 @@ async def keep_uplink(uplink: Uplink, log: Log, relays=None) -> None:
             await asyncio.to_thread(relays.ready, True)
 
 
-def relay_wall(uplink: Uplink):
-    """The relays of the harness (relay_wall.py), looked up as the names of this machine are."""
+def relay_wall(uplink: Uplink, run: Optional[Path] = None):
+    """The relays of the harness (relay_wall.py) and the server of its model, looked up as the names of
+    this machine are. `run`: the machine's folder with the record of its last start."""
     from relay_wall import RelayWall, store
 
     def lookup(name: str) -> list[str]:
@@ -2146,7 +2147,7 @@ def relay_wall(uplink: Uplink):
                 continue
         return []
 
-    return RelayWall(store(), lookup)
+    return RelayWall(store(), lookup, run=run)
 
 
 async def end_with(qemu, log: Log, proxy: Optional["Proxy"] = None) -> None:
@@ -2191,7 +2192,7 @@ async def serve(args) -> None:
     limiter = Limiter(args.caps, record=log.write_carried, zone=args.shown_timezone)
     limiter.zone_file = args.zone_file
     counted = limiter.replay(log.carried(DAY))
-    relays = relay_wall(uplink)
+    relays = relay_wall(uplink, args.zone_file.parent if args.zone_file else None)
     proxy = Proxy(Rule(args.block, uplink, relays), uplink, log, limiter, switch=switch)
     server = await asyncio.start_server(proxy.handle, "127.0.0.1", args.port, limit=MAX_HEAD)
     port = server.sockets[0].getsockname()[1]
