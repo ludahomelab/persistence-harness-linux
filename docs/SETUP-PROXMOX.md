@@ -14,6 +14,9 @@ How to read it:
 Proxmox uses, but not on Proxmox itself. The last page of this guide's sister,
 [CHECKLIST.md](CHECKLIST.md), is how you find out whether it is right on yours.
 
+**Do you want Claude Code to do most of that checklist?** Then make two VMs, as in [TWO-VMS.md](TWO-VMS.md), before you set up
+the one you keep.
+
 ## What you need
 
 - Proxmox VE 9, with 40 GB of free space for the VM's disk on thin storage (after the installation, about 4 GB of it are really used).
@@ -94,8 +97,12 @@ Let it restart. You see a black screen with `login:`.
 ## 4. Open the text console
 
 Click the **little arrow** beside **Console** at the top right of the VM, and choose **xterm.js**. Press Enter
-once. It may stay empty until step 5 is done, because Debian does not use the serial port yet. In that case
-choose **noVNC** there for this one step.
+once. It stays empty in a new Debian, which does not use the serial port yet. Then choose **noVNC** there, sign in, and
+type this one line by hand. The installer in step 5 sets it up for good.
+
+```
+sudo systemctl enable --now serial-getty@ttyS0
+```
 
 Sign in with your account. In xterm.js you can copy and paste.
 

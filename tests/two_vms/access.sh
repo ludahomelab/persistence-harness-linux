@@ -87,7 +87,7 @@ reach() {
     without_our_lines "$HOME_OF/.ssh/config"
     printf '%s\n' "$BEGIN" "Host harness-one" "    HostName ${to#*@}" "    User ${to%@*}" "    IdentityFile ~/$KEY" "    IdentitiesOnly yes" \
         "    StrictHostKeyChecking accept-new" "    ServerAliveInterval 15" "Host github-two-vms-test" "    HostName github.com" "    User git" \
-        "    IdentityFile ~/$KEY_GITHUB" "    IdentitiesOnly yes" "$END" | as_you tee -a "$HOME_OF/.ssh/config" > /dev/null
+        "    IdentityFile ~/$KEY_GITHUB" "    IdentitiesOnly yes" "    StrictHostKeyChecking accept-new" "$END" | as_you tee -a "$HOME_OF/.ssh/config" > /dev/null
     as_you chmod 0600 "$HOME_OF/.ssh/config"
     as_you ssh -o BatchMode=yes -o ConnectTimeout=15 harness-one sudo -n true || fail "The first VM does not let this one in. Is it on, and did it show the line for this one?"
     say "The way to the first VM is open."

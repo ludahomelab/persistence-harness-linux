@@ -109,6 +109,19 @@ than all of that, two VMs are better.
 - **The relay does not belong in this VM.** Nothing from outside comes into the VM, only Tailscale. A relay here would need an open port.
 - **After an update the page comes back even if the update broke off,** and new Python packages are loaded before the program is replaced.
 
+## Testing on real hardware with two VMs
+
+- **One Claude Code session, in the VM that is not restarted.** With one in each VM, every restart would end the one that tests it, and two
+  would change the same program at once.
+- **Never signed in where the AI will live.** Claude Code reaches that VM by SSH, with a key that only the tests know. Signing out leaves
+  copies in transcripts, and in snapshots and backups. A VM that never held the sign-in has nothing to forget.
+- **Back to an empty Debian in the end,** by a snapshot from before the tests. That is surer than any cleaning up. `access.sh close` is for when
+  there is no such snapshot, and `access.sh check` shows in both cases what is left.
+- **`sudo` without a password, only for the tests.** The other way would be a password in a chat.
+- **A deploy key for GitHub,** because it works for one repository and can be deleted with one click. A GitHub sign-in would open all of them.
+- **The first round before the next Windows version is merged, the second after it.** A fault that belongs to the hardware is easier to find
+  while nothing else changes, and the step between the two is a real update.
+
 ## Left out
 
 Night mode (asked for), models that run in the VM itself (the model runs elsewhere), dictation (it is a

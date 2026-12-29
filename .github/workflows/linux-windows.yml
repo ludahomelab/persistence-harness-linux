@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**.md']
+    paths-ignore: ['docs/**', '**.md', 'tests/two_vms/**', '.github/workflows/two-vms.yml']
 
 permissions:
   contents: read

@@ -5,7 +5,7 @@ name: Two VMs
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, probe]
     paths: ['tests/two_vms/**', '.github/workflows/two-vms.yml']
 
 permissions:

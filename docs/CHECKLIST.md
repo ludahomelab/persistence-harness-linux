@@ -1,7 +1,8 @@
 # Checklist for your real Proxmox
 
 Go through it once, from top to bottom, after [SETUP-PROXMOX.md](SETUP-PROXMOX.md). Steps 1 to 33 take about an hour. Write down
-the number of every step whose result is different. Commands go into the text console (xterm.js), one line at a time.
+the number of every step whose result is different. With two VMs, Claude Code can do 33 of the 55 steps
+for you: [TWO-VMS.md](TWO-VMS.md). Commands go into the text console (xterm.js), one line at a time.
 
 **Is your VM set up already, with the version from before the connection to other AIs?** Do 34 to 38 first. The steps before them are
 the same as they were, so you only need those that you have not done yet.

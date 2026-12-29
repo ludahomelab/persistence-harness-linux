@@ -5,7 +5,7 @@ example on Proxmox: the harness, its web page, its archive, and a computer for t
 elsewhere, on your network or in the cloud.
 
 - **[Set it up on Proxmox](docs/SETUP-PROXMOX.md)**, step by step, mostly in the Proxmox web page
-- **[Checklist](docs/CHECKLIST.md)** to try it on your own Proxmox
+- **[Checklist](docs/CHECKLIST.md)** to try it on your own Proxmox, and [how Claude Code does most of it](docs/TWO-VMS.md) in two VMs
 - **[Connect it](docs/SETUP-PROXMOX.md#12-connect-it-with-an-ai-in-another-harness-if-you-like)** with an AI in another harness, on Linux, Windows or a Mac
 - [How it is built](docs/DESIGN.md), [why it is built so](docs/DECISIONS.md), [what differs from Windows](docs/FROM-WINDOWS.md)
 - [Report](docs/REPORT.md): what works, what the AI loses, what was never tested
