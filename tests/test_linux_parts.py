@@ -72,6 +72,17 @@ class Words(unittest.TestCase):
         self.assertEqual(said["connection"], {"name": "PC", "problem": "The keys of this connection cannot be read in this VM."})
         self.assertIsNone(words.of_an_answer({"missing": "", "relays": [], "connection": None})["connection"])
 
+    def test_what_a_refused_connection_says_fits_a_vm(self):
+        from harness import peer_link
+        from harness.peer_transport import NO_ANSWER
+
+        said = words.of_an_answer({"error": "The relay cannot be reached. Ask the other owner whether it is on, and whether this PC can get to it."})
+        self.assertTrue(said["error"].endswith("whether this VM can get to it."))
+        for url in ("http://192.168.1.20", "http://192.168.1.20:8787", "https://relay.example.com"):
+            told = peer_link._to_change(url, NO_ANSWER)
+            self.assertEqual(words.of_an_answer({"error": told})["error"], told)
+        self.assertEqual(peer_link.relay_address("https://relay.example.com"), "https://relay.example.com")
+
     def test_the_help_names_nothing_that_is_not_here(self):
         text = (ROOT / "app" / "docs" / "HOW-TO-LINUX.md").read_text("utf-8")
         for not_here in ("Start menu", "beside the clock", "PowerShell", "PC"):

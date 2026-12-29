@@ -5,7 +5,7 @@
 **Yes, in one VM, as far as it could be tested without your Proxmox.** The harness, its page and the AI's computer run in one Debian 13 VM, with
 no VM inside it. In a real Debian 13 VM with KVM, the harness saw the screen, used the mouse and the keyboard, ran the AI, and kept it away from
 itself, from the home network and from the model server. On a real Proxmox it was installed once, by its owner and
-by hand: the installation, Tailscale and letting in a second Tailscale account worked there. A first run is at
+by hand: the installation, Tailscale, letting in a second Tailscale account and an update to a newer version worked there. A first run is at
 work there. How it goes over days is not known yet.
 
 **Its AI can write to an AI in another harness ("Link"), also to the Windows version.** The feature came from there with its whole history
@@ -127,7 +127,7 @@ Nothing was left for Claude Code to do, so it was not used.
 ## Never tested
 
 - **Most of Proxmox.** Done there by hand, and it worked: making the VM, the installation, Tailscale, opening the page from a second
-  Tailscale account, and starting a run. Not done there: an update, SPICE, snapshots, going back, backups to your backup server, restoring.
+  Tailscale account, starting a run, and an update by hand (step 11 of the guide) from about `d49a8e8` to `9dfa407`. Not done there: SPICE, snapshots, going back, backups to your backup server, restoring.
 - **aSPICE on a Mac and virt-viewer on Windows.** The same SPICE screen was read by another SPICE program.
 - **The rest of the real Tailscale:** a phone, a device that is taken out again, a key that ends. In the test machines a made-up one stood in its place.
 - **Link between two homes, over the internet, or with a real VPS** and a certificate from Let's Encrypt. And the pages of Unraid, Synology and

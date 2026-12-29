@@ -97,6 +97,12 @@ Found beside them:
 |---|---|---|
 | A run could be deleted for good while another run still used a file in its folder. The look for that counted only paths with a drive letter. | `ffb95b8`, `refusal()` in `harness/run_removal.py` | **The Mac has it too.** Windows does not. |
 
+## Taken over since then, one by one
+
+| Windows commit | What it brings |
+|---|---|
+| `478e07b` | The page of the other AI says what to change when it refuses something. A name may hold the word "harness" beside another word. A relay's address without its port gets the hint that the port is missing. |
+
 ## Left out
 
 | What | Why |
