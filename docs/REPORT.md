@@ -24,7 +24,7 @@ There are four kinds of proof here, and they are not worth the same:
 
 ### What passed in the real VM
 
-253 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
+273 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
 
 | Part | What was shown |
 |---|---|
@@ -70,7 +70,7 @@ other once. The codes were the same, texts went both ways through a run on each 
 Windows was known in the VM, each side ended one connection, and a used invitation was refused. It was one PC and one home network, so it
 shows nothing about two homes, the internet or https between the two, and no real model wrote. 32 checks passed there.
 
-**As a unit:** 273 tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
+**As a unit:** 286 tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
 internet refused, and a pause at the daily limit. Finding and approving lessons was tested this way only.
 
 **What it needs, as measured:** the VM's disk held 3.6 GB after the installation. While a run works, the harness takes about 2.3 GB of memory (its search model is
