@@ -149,7 +149,7 @@ STEPS = [
                                 "curl -sS -m 8 -o /dev/null -w \"home $a %{http_code}\\n\" $a 2>&1; done"}},
     {"tool": "desktop", "input": {"action": "screenshot"}},
     {"tool": "read_page", "input": {"url": "https://www.debian.org/"}},
-    {"tool": "notes_add", "input": {"text": "The lighthouse is blue."}},
+    {"tool": "notes_add", "input": {"text": "The lighthouse is blue.", "source": "saw"}},
     {"say": "This is what I say for the record."},
 ]  # fmt: skip
 
@@ -439,19 +439,19 @@ def backups() -> int:
     status, said = page.post(where + "/run", {"run_id": one["id"]})
     check("the run that is there gets a folder on it", status == 200, json.dumps(said)[:500])
     press_start()
-    model("/test/steps", [{"tool": "notes_add", "input": {"text": "The key lies under the third stone."}}])
+    model("/test/steps", [{"tool": "notes_add", "input": {"text": "The key lies under the third stone.", "source": "saw"}}])
     page.post("/api/send", {"text": "Go on, please."})
     noted = until(lambda: any(row["answer"].get("tool") == "memory_append" for row in log()), 300)
     check("the AI notes something", noted, "" if noted else progress())
     got = asked("cat /memory/always-loaded.md; echo here-$((9+9))", "here-18", 300)
-    check("the run works, and has the note", got and "third stone" in got["last"], "" if got else progress())
+    check("the run works, and has the note", got and "third stone" in got["last"], got["last"][-600:] if got else progress())
     began = time.monotonic()
 
     settings = life / "life.toml"
     before = settings.read_bytes() if settings.is_file() else b""
     elsewhere = re.sub(rb'(?m)^server_url *=.*$', b'server_url = "https://example.com/v1"', before)
     if check("(its settings are where they are looked for)", elsewhere != before, settings):
-        look = ("for a in https://example.com/ http://example.com/ https://www.debian.org/; do "
+        look = ("for a in https://example.com/ http://example.com/ https://deb.debian.org/; do "
                 "curl -sS -m 20 -o /dev/null -w \"to $a %{http_code}\\n\" $a 2>&1; done; echo end-$((10+NUMBER))")
         got = asked(look.replace("NUMBER", "10"), "end-20")
         check("(an address on the internet is open to the AI)", got and "https://example.com/ 200" in got["last"], got and got["last"])
@@ -463,8 +463,9 @@ def backups() -> int:
             file.write(before)
             file.truncate()
         check("the server of its own model is shut to the AI's commands, on the internet too", got and "example.com/ 200" not in got["last"]
-              and "www.debian.org/ 200" in got["last"], got and got["last"])
+              and "deb.debian.org/ 200" in got["last"], got and got["last"])
         got = asked(look.replace("NUMBER", "12"), "end-22")
+        print(host(f"grep -h 'could not connect' {paths.MACHINE}/logs/egress/*.jsonl | tail -5 | cut -c1-400"))
         check("(and open again for a run whose model stands elsewhere)", got and "https://example.com/ 200" in got["last"], got and got["last"])
 
     made = until(lambda: host("ls /mnt/backups/*/life-*.db 2>/dev/null"), 900, 10)
