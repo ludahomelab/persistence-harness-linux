@@ -10,6 +10,7 @@ Run by the installer as the harness's own account, never as root: everything her
 program is stopped meanwhile, so each file is whole. A run's disks, checkpoints and backups are not in it: no version
 touches them when it starts. Standard library only."""
 
+import filecmp
 import json
 import os
 import shutil
@@ -80,6 +81,21 @@ def keep(data: Path, kept: Path, chosen: str) -> str:
     return ""
 
 
+def _put_back(copy: Path, path: Path) -> None:
+    """What is as it was stays untouched. Else its content is written into the same file: the harness knows some files by
+    their number on the disk (harness/run_library.py), and another file under the same name would not be taken for it."""
+    if path.is_file() and not path.is_symlink():
+        if filecmp.cmp(copy, path, shallow=False):
+            return
+        with copy.open("rb") as source, path.open("r+b") as target:
+            shutil.copyfileobj(source, target, 2**20)
+            target.truncate()
+        shutil.copystat(copy, path)
+        return
+    path.unlink(missing_ok=True)
+    shutil.copy2(copy, path)
+
+
 def back(data: Path, kept: Path) -> bool:
     """False: there is no whole copy. It can be done again when it was broken off."""
     try:
@@ -93,9 +109,7 @@ def back(data: Path, kept: Path) -> bool:
         for end in BESIDE:
             if name + end not in names:
                 (data / (name + end)).unlink(missing_ok=True)
-        part = path.with_name(path.name + ".back")
-        shutil.copy2(kept / str(number), part)
-        part.replace(path)
+        _put_back(kept / str(number), path)
     os.sync()
     return True
 

@@ -99,6 +99,11 @@ def whole() -> str:
                 "cat /etc/systemd/system/ph-* /usr/local/bin/persistence-harness; ls -l /etc/systemd/system/*.wants | grep ph- | awk '{print $9,$10,$11}') | sha256sum")  # fmt: skip
 
 
+def its_page() -> bool:
+    """Not only the program answers: the run that is open is shown."""
+    return bool(until(lambda: page.get("/api/poll")[0] == 200 and any(row["name"] == "Made-up run" for row in stage2.rows()), 60))
+
+
 def goes_on(word: str) -> object:
     return until(lambda: answers(word), 300)
 
@@ -270,7 +275,7 @@ def undone() -> int:
         settings = host("cat /var/lib/persistence-harness/data/settings.json")
         began = time.monotonic()
         status, said = click("Made-up run")
-        up(600)
+        check(f"{release}: the click is taken", status == 200, json.dumps(said))
         now = how_it_ends()
         check(f"{release}: the version from before is back, and the page says why", now["state"] == "failed" and words in now["words"] and own()["version"] == number(0),
               f"{time.monotonic() - began:.0f} s {json.dumps(now)}")
@@ -280,6 +285,7 @@ def undone() -> int:
         check(f"{release}: the databases and settings too", form == same and settings == host("cat /var/lib/persistence-harness/data/settings.json"), f"{form} {same} {settings}")
         got = goes_on(again)
         check(f"{release}: the run goes on by itself, with its files", got and "written-by-the-old-one" in got["last"], got["last"] if got else progress() + host(LOG))
+        check(f"{release}: the page of the run opens again", its_page(), page.plain("/api/app/now"))
         page.post(UPDATE, {"act": "later"})
     return 0
 
@@ -289,7 +295,7 @@ def middle() -> int:
     github("waits")
     look()
     steps("after-the-cut-35")
-    click("Made-up run")
+    check("(the click is taken)", (said := click("Made-up run"))[0] == 200, said)
     check("the new version has the old one's place", until(lambda: Path("/root/in-the-middle").exists(), 900), host(LOG))
     check("(the number of the new one)", own()["version"] == number(1), own())
     return 0
@@ -302,6 +308,7 @@ def after_cut() -> int:
     check("the page says what happened", now and now["state"] == "failed" and "went off" in now["words"], json.dumps(now))
     got = goes_on("after-the-cut-35")
     check("the run goes on by itself, with its files", got and "written-by-the-old-one" in got["last"], got["last"] if got else progress() + host(LOG))
+    check("and its page opens", its_page(), page.plain("/api/app/now"))
     page.post(UPDATE, {"act": "later"})
     return 0
 
@@ -374,7 +381,6 @@ def good() -> int:
     check("the next one is offered", (n := look()["update"]) and n["version"] == number(2) and n["run"] == "", json.dumps(n))
     log_before = len(log())
     click("")
-    up(600)
     now = how_it_ends()
     check("it is installed over the one that came from the page", now["state"] == "done" and own()["version"] == number(2), json.dumps(now))
     time.sleep(20)

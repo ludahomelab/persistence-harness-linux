@@ -145,6 +145,7 @@ class Copy(Folders):
         settings = self.run_of("open") / "life.toml"
         settings.write_text("a = 1\n")
         self.assertEqual(self.keep("keep", str(self.run_of("open"))).returncode, 0)
+        known = [path.stat().st_ino for path in (registry, life)]
         with closing(sqlite3.connect(registry)) as db:
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("DROP TABLE t")
@@ -157,6 +158,7 @@ class Copy(Folders):
         for _ in range(2):  # (it may be broken off, and is then done once more)
             self.assertIn("back", self.keep("back").stdout)
             self.assertEqual((self.rows(registry), self.rows(life), settings.read_text()), (1, 5, "a = 1\n"))
+            self.assertEqual([path.stat().st_ino for path in (registry, life)], known)  # (the registry of runs knows files by this)
         self.keep("away")
         self.assertFalse(paths.KEPT.exists())
 
