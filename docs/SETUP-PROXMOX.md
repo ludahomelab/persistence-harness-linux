@@ -89,10 +89,18 @@ Click **Start**, then **Console** (this opens the normal screen). Choose **Graph
 - **Password:** a good one that you use nowhere else. The serial console asks for it.
 - **Partition disks:** "Guided - use entire disk", "All files in one partition", "Finish", then **Yes**.
 - **Software selection:** untick **Debian desktop environment** and **GNOME**. Tick only **standard system
-  utilities**. You do not need an SSH server.
+  utilities**. You do not need an SSH server. **The VM still gets a desktop:** see below.
 - **GRUB:** Yes, on `/dev/sda`.
 
-Let it restart. You see a black screen with `login:`.
+Let it restart. You see a black screen with `login:`. That is right for now.
+
+**Where is the desktop?** Step 5 installs it by itself: Xfce with Firefox, in the AI's own computer. It fills the VM's real screen, in
+noVNC and in SPICE, for as long as the AI's computer is on (step 8). Before step 5, and whenever the run is stopped, there is only
+the black login.
+
+**Why not Debian's own desktop?** It would belong to your account and not to the AI, and the two cannot have the VM's one screen at the
+same time. When the AI's screen starts, it stops the graphical login of Debian's desktop, and whatever is open there closes. It
+would also take some GB of disk.
 
 ## 4. Open the text console
 
@@ -184,8 +192,8 @@ It is tested once. Then make a run under **New run** and press **Start**.
 
 ## 8. Look at the AI's desktop
 
-You see it on the page under **Screen**. You can also open the VM's real screen, in three ways. The screen is black
-with a login while no run works, because the AI's computer is off then.
+It is Xfce with Firefox, and step 5 installed it. You see it on the page under **Screen**. You can also open the VM's real screen, in
+three ways. The screen is black with a login while no run works, because the AI's computer is off then.
 
 **noVNC (in the browser, nothing to install):** the arrow beside **Console**, then **noVNC**.
 

@@ -21,6 +21,10 @@ there. A made-up model is enough for its tests.
    - **Name** in Proxmox and **Host name** in Debian's installer: `harness-one` and `harness-two`. With the same name twice, the two
      would get in each other's way in Tailscale.
    - Use the same user name in both, if you like. Never `user`.
+
+   Leave Debian's own desktop unticked in both, as the guide says. In harness-one the harness brings the AI's desktop with it.
+   Claude Code in harness-two needs none: you talk to it in your browser or in the Claude app. When it installs the harness there too, for
+   the tests of Link, harness-two gets an AI's desktop of the same kind. Until then both show a black login.
 2. **Leave both out of your backup job until the end.** Click **Datacenter**, **Backup**, open the job and look at its selection. A job
    for **All** VMs takes new ones by itself. A backup made now would hold Claude Code's sign-in and an open door.
 3. With both VMs shut down: click each one, **Snapshots**, **Take Snapshot**, name `clean`. Do this **before you sign Claude Code
