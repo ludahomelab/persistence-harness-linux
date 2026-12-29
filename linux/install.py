@@ -412,7 +412,7 @@ def over(given) -> None:
             room(ROOM + json.loads(transaction.data("size", transaction.open_run()).stdout)["must"])
         rest(here.version, Wish(given.wish))
     elif why := transaction.at_work():
-        raise InstallError(f"{why}. Stop the run on its page first, then run this again.")
+        raise InstallError(f"{why}. Stop it on its page first, then run this again.")
     was_up = tool("systemctl", "is-active", paths.APP_UNIT, ok=(0, 3, 4)).strip() == "active"
     with_the_vm = tool("systemctl", "is-enabled", paths.APP_UNIT, ok=range(5)).strip() != "disabled"
     was_well = was_up and not transaction.shows_itself(cli.page, 8)
