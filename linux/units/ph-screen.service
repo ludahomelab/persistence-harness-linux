@@ -7,6 +7,7 @@ Conflicts=display-manager.service
 StopWhenUnneeded=yes
 
 [Service]
+TimeoutStartSec=90
 User=persistence-screen
 PAMName=login
 SupplementaryGroups=video input tty

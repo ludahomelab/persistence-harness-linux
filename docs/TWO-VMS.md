@@ -17,56 +17,44 @@ there. A made-up model is enough for its tests.
 
 ## 1. Make both VMs
 
-1. Do steps 1 to 3 of [the guide](SETUP-PROXMOX.md) twice. Two things differ:
-   - **Name** in Proxmox and **Host name** in Debian's installer: `harness-one` and `harness-two`. With the same name twice, the two
-     would get in each other's way in Tailscale.
-   - Use the same user name in both, if you like. Never `user`.
+**With one line, twice.** Click your Proxmox **node**, **Shell**, and paste the line of [the guide](SETUP-PROXMOX.md#the-short-way-one-line):
 
-   Leave Debian's own desktop unticked in both, as the guide says. In harness-one the harness brings the AI's desktop with it.
-   Claude Code in harness-two needs none: you talk to it in your browser or in the Claude app. When it installs the harness there too, for
-   the tests of Link, harness-two gets an AI's desktop of the same kind. Until then both show a black login.
-2. **Leave both out of your backup job until the end.** Click **Datacenter**, **Backup**, open the job and look at its selection. A job
+```
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/ludahomelab/persistence-harness-linux/main/proxmox/harness-vm.sh)"
+```
+
+1. In the first box choose **Only Debian, for the tests with two VMs**. The hostname `harness-one` is filled in. Answer the rest. Use the
+   same account name in both VMs, if you like. Never `user`.
+2. When it says that the VM is ready, run the same line again for the second one. Now `harness-two` is filled in.
+3. **Leave both out of your backup job until the end.** Click **Datacenter**, **Backup**, open the job and look at its selection. A job
    for **All** VMs takes new ones by itself. A backup made now would hold Claude Code's sign-in and an open door.
-3. With both VMs shut down: click each one, **Snapshots**, **Take Snapshot**, name `clean`. Do this **before you sign Claude Code
-   in**. It is the way back to a VM that never knew of these tests. Take no other snapshot of them until then.
 
-**Is Claude Code in one of them already?** The program alone does no harm. If you have signed in, type `claude auth logout` first, then
-`rm -rf ~/.claude ~/.claude.json`, and then take the snapshot.
+Each VM then has a snapshot named `clean`, taken before anything was signed in. It is the way back to a VM that never knew of these tests.
+Take no other snapshot of them until then. (If your storage cannot take snapshots, the script says so. The way back is then to delete the
+VM and make a new one.)
+
+Neither VM shows a desktop now, only a black login. In harness-one the harness brings the AI's desktop with it. Claude Code in harness-two
+needs none: you talk to it in your browser or in the Claude app.
+
+**Did you make a VM by hand already?** It can be one of the two. It needs the name `harness-one` or `harness-two`, an empty Debian, and the
+snapshot: shut it down, **Snapshots**, **Take Snapshot**, name `clean`. Do this **before you sign Claude Code in**. If you have signed in,
+type `claude auth logout` first, then `rm -rf ~/.claude ~/.claude.json`, and then take the snapshot. It is less work to make a new one.
 
 ## 2. Open the text console
 
-Start both. The text console stays empty in a new Debian. For each VM, choose the arrow beside **Console**, **noVNC**, sign in
-and type this one line by hand:
-
-```
-sudo systemctl enable --now serial-getty@ttyS0
-```
-
-**`ttyS0` ends in a capital S and a zero.** In noVNC they look like 5 and 0. If the command hangs, press Ctrl+C and check that. Did you
-type `tty50`? Then turn that one off, or each start of the VM may wait for it: `sudo systemctl disable serial-getty@tty50`. Then type
-the right line.
-
-From now on use **xterm.js**, where you can copy and paste. Press Enter once if it is empty.
+For each VM: click it, the arrow beside **Console**, **xterm.js**, press Enter once, and sign in with your account. You can copy and paste
+there. (In a VM made by hand it stays empty until you have done [step 4 of the guide](SETUP-PROXMOX.md#4-open-the-text-console).)
 
 ## 3. The way from the second VM to the first
 
 **In both VMs:**
 
 ```
-sudo apt update
+cd ~/persistence-harness-linux
 ```
 
-```
-sudo apt install -y git curl
-```
-
-```
-git clone https://github.com/ludahomelab/persistence-harness-linux
-```
-
-```
-cd persistence-harness-linux
-```
+(In a VM made by hand that folder is missing. Type these first: `sudo apt update`, then `sudo apt install -y git curl`, then
+`git clone https://github.com/ludahomelab/persistence-harness-linux`.)
 
 **In harness-two:**
 
@@ -143,7 +131,14 @@ Do this when it says "Ready for you".
 
 1. Click harness-one, **Shutdown**, then **Snapshots**, `clean`, **Rollback**. Then remove that snapshot. Everything of the tests is gone
    with it: the key, the rule for `sudo`, the SSH server, the made-up runs.
-2. Start it and go through [the guide](SETUP-PROXMOX.md) from step 4 to step 8: the program, your Tailscale, your own model.
+2. Start it, open xterm.js, and install the program:
+
+   ```
+   cd ~/persistence-harness-linux && git pull && sudo ./install.sh
+   ```
+
+   Then go through [the guide](SETUP-PROXMOX.md) from step 6 to step 8: Tailscale, your own model, the screens. (In a VM made by hand,
+   from step 4 on.)
 3. **Look whether the VM is really clean.** In xterm.js, in the folder `persistence-harness-linux`:
 
    ```
@@ -163,7 +158,7 @@ harness-one with step 11 of the guide.
 2. In its console, press Ctrl+C in tmux, then type `claude auth logout`.
 3. On GitHub, **Settings**, **Deploy keys**: delete `harness-two`.
 4. **Delete the VM in Proxmox.** Or keep it as a second harness: shut it down, **Rollback** to `clean`, remove that snapshot, and set it
-   up from step 4 of the guide. Then type the same `check` there.
+   up like harness-one. Then type the same `check` there.
 
 **If you want to be sure about the sign-in:** on claude.ai, **Settings**, **Account**, there is **Log out of all devices**. It signs you out
 everywhere, so you sign in again on your own computers.

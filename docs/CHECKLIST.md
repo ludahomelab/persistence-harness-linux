@@ -10,7 +10,7 @@ the same as they were, so you only need those that you have not done yet.
 ## The VM
 
 1. **Click the VM, then Hardware.** Expected: Display says **SPICE (qxl)**, there is a **Serial Port (serial0)** with "socket",
-   the Hard Disk line contains **discard=on**, Memory says 8.00 GiB.
+   the Hard Disk line contains **discard=on** and **ssd=1**, Memory says 8.00 GiB. (`ssd=1` came to the guide later. Without it all works, too.)
 2. **Click Options.** Expected: Start at boot **Yes**, QEMU Guest Agent **Enabled**, shutdown timeout **300**.
 3. **Click Summary, with the VM on.** Expected: after a minute it shows the VM's IP addresses. (That means the guest agent works.)
 

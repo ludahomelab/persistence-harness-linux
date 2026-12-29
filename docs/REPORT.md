@@ -127,6 +127,28 @@ All of them, with reasons, are in [DECISIONS.md](DECISIONS.md). The ones you wou
 
 Nothing was left for Claude Code to do, so it was not used.
 
+## The installer for Proxmox
+
+[proxmox/harness-vm.sh](../proxmox/harness-vm.sh) was tried on a **real Proxmox VE 9.3**, installed from Proxmox's own ISO, by typing its one line and
+answering its boxes as a person does ([the tests](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/proxmox.yml)). That Proxmox was itself
+a VM on GitHub's machines, not a computer of its own.
+
+| Tried there | What was shown |
+|---|---|
+| **The whole harness** | From one line to a VM with everything in it, in 15 minutes on that slow Proxmox, with about 4 GB of real space. In it a whole run through the page with a made-up model: the AI's own computer, its web access through the filter, Stop, Start, both ways of the emergency stop. The AI's desktop is on the SPICE screen in 1280 x 800. The VM shuts down from Proxmox in seconds, and a disk that was made bigger there is used after a restart. |
+| **Empty VMs, one after the other** | Five in a row, on LVM, ZFS (thin and not), Btrfs and a folder, one of them in a VLAN. Each had its own ID, name, network card and machine id. The text console took the chosen name and password, and `sudo` asked for it. The snapshot `clean` was there, and going back to it worked. LVM without thin disks has no snapshots, and the script said so. |
+| **The settings** | Those of the guide, SSD emulation too. Debian sees an SSD, and one that takes deleted space back. |
+| **The password** | In no file, no log and no command line of Proxmox, neither as typed nor scrambled. In the VM only where Debian keeps it. |
+| **Wrong answers** | Hostnames, IDs, VLAN tags, account names and passwords that cannot work are refused with the reason. So are the ID of another VM, and an ID that has an old disk lying somewhere. |
+| **Stopped and failed** | Cancelled at each box, stopped with Ctrl+C at each step, the window closed, no address in the VLAN, a wrong image, Proxmox refusing in the middle, the VM switched off under its hands, two at once with the same ID. Nothing stayed, and the VMs, programs, settings and network of that Proxmox were as before. |
+| **While the harness installs** | Without internet it offers to go on where it was. When the window is closed, the installation goes on in the VM. |
+
+**Not tried:** a Proxmox on a computer of its own, a cluster, Ceph, a network share as storage, SDN networks, and Proxmox VE 8, which it refuses.
+
+**Would community-scripts.org take it?** Not as it is. New scripts go to their repository for trying out first, have to use their shared parts,
+and scripts that are plainly written by an AI and not revised by the one who sends them may be closed unread. It would mean writing it anew in their way, and the
+result would install programs on Proxmox and depend on their servers. Nothing was sent to them.
+
 ## Never tested
 
 - **Most of Proxmox.** Done there by hand, and it worked: making the VM, the installation, Tailscale, opening the page from a second

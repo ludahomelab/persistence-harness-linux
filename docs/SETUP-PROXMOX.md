@@ -1,7 +1,53 @@
 # Set it up on Proxmox
 
-This guide makes one Debian 13 VM with Persistence Harness in it. It takes about an hour, most of it waiting.
-Everything that can be done in the Proxmox web page is done there. Nothing is installed on Proxmox itself.
+This guide makes one Debian 13 VM with Persistence Harness in it. **One line does steps 1 to 5 for you** and takes 15 to 30
+minutes. By hand they take about an hour. Steps 6 and 7 are yours in both cases. Nothing is installed on Proxmox itself.
+
+## The short way: one line
+
+1. In the Proxmox web page, click your **node** (not a VM), then **Shell**.
+2. Paste this line and press Enter:
+
+   ```
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/ludahomelab/persistence-harness-linux/main/proxmox/harness-vm.sh)"
+   ```
+
+3. Answer the boxes. Arrow keys and Tab move, Enter takes, Esc stops, and nothing is made before the last one:
+
+   | Box | What it is |
+   |---|---|
+   | What to make | The whole harness, or only Debian for the [tests with two VMs](TWO-VMS.md) |
+   | Hostname | Also the VM's name in Proxmox, and in Tailscale |
+   | Proxmox ID | The next free one is filled in. One that is taken is refused |
+   | Network bridge, VLAN | Leave the VLAN empty for no tag. That network needs DHCP and internet |
+   | Storage | Those that can hold a VM's disk, with their free space |
+   | Your account, your password | For the text console and `sudo`. Never `user`, that is the AI's name |
+   | Is this right? | All of it on one page, with the values of step 2: memory, cores, processor type, disk. Choose a line to change it, or **Yes, make the VM now** |
+
+4. Leave the window open until it says that the VM is ready. Then go on with [step 6](#6-let-your-other-computers-in).
+
+Run the same line again for each further VM. Each one is new, with an ID, a network card and an identity of its own. Nothing is cloned.
+
+**What it does.** It takes Debian's own ready image, checks it against Debian's checksum, makes the VM with the settings of step 2, brings
+Debian up to date, and runs the same installer as step 5. **The text console (xterm.js) works from the first start,** so nothing is typed
+into noVNC.
+
+- **On Proxmox** it only makes this one VM. It changes no other VM, no storage, no network and no program there, and leaves no file behind.
+- **If it fails or you stop it** (Ctrl+C, or the window is closed), it takes the VM away again. Only while the harness itself installs does a closed
+  window do no harm: that goes on inside the VM.
+- **Your password** goes into the VM through Proxmox's guest agent, scrambled as Linux keeps it. It is on no command line, in no file and in no
+  setting of Proxmox.
+- **Differences to a Debian that you install by hand:** the network is set up by netplan, and after you make the disk bigger in Proxmox
+  (**Hardware**, **Hard Disk**, **Disk Action**, **Resize**) a restart of the VM is enough to use the new space.
+
+You can [read the script](../proxmox/harness-vm.sh) first. It is tried on a real Proxmox VE 9.3 with each change
+([the tests](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/proxmox.yml)), which itself runs in a VM there.
+
+---
+
+# The same by hand
+
+Skip to [step 6](#6-let-your-other-computers-in) if you took the short way.
 
 How to read it:
 
@@ -11,7 +57,7 @@ How to read it:
 - Words in `<angle brackets>` are yours to replace, without the brackets.
 
 **Tested?** The program was tested in a real Debian 13 VM with the same screen, serial port and disk type that
-Proxmox uses, but not on Proxmox itself. The last page of this guide's sister,
+Proxmox uses, and the short way also on a Proxmox. Your own machine is another matter. The last page of this guide's sister,
 [CHECKLIST.md](CHECKLIST.md), is how you find out whether it is right on yours.
 
 **Do you want Claude Code to do most of that checklist?** Then make two VMs, as in [TWO-VMS.md](TWO-VMS.md), before you set up
@@ -21,7 +67,7 @@ the one you keep.
 
 - Proxmox VE 9, with 40 GB of free space for the VM's disk on thin storage (after the installation, about 4 GB of it are really used).
 - A computer or a cloud provider that runs the model. The VM does not run one.
-- A Tailscale account (free for personal use). It is the only way to the page from your other computers.
+- A Tailscale account for the VM (free for personal use), beside your own. It is the only way to the page from your other computers.
 
 ## 1. Put Debian's installer into Proxmox
 
@@ -47,6 +93,7 @@ stays as it is.
 | Disks | Bus | SCSI |
 | Disks | Disk size | **40** |
 | Disks | Discard | **ticked** |
+| Disks | SSD emulation | **ticked** |
 | Disks | IO thread | ticked |
 | CPU | Cores | **4** |
 | CPU | Type | **host** |
@@ -61,6 +108,8 @@ On the last tab, leave **Start after created** unticked and click **Finish**.
 
 - **SPICE (qxl)** is the VM's screen. noVNC works on it too.
 - **Discard** lets the space of deleted files go back to your storage. Without it the disk only ever grows.
+- **SSD emulation** tells Debian that the disk is an SSD and not a spinning one, so it does not treat it as one. Giving space back (Discard)
+  works the same with it. For a VM that you have already: shut it down, **Hardware**, double-click the hard disk, tick it, and start the VM.
 - **Minimum memory the same as Memory** keeps the memory fixed. The harness plans with all of it.
 - **8 GB** gives the AI's computer about 4.5 GB and the harness 3.5 GB. With 12 GB the AI's Firefox has more
   room. With 6 GB it works, but is tight.
@@ -153,35 +202,63 @@ If you want the AI to have **no** administrator rights in its own computer, type
 
 The page is not on your home network and never on the internet. Tailscale makes a private way to it.
 
-1. In the text console, install Tailscale with its own official script:
+**The VM gets a Tailscale account of its own.** Your computers stay signed in to yours, and you let your account in here. Then the
+VM sees nothing of your other machines, even if something in it went wrong. (Want the VM in the same account as your computers? That works
+too: leave out parts C and D.)
 
-   ```
-   curl -fsSL https://tailscale.com/install.sh | sh
-   ```
+**A. Sign the VM in, to its own account.** In the VM's text console, install Tailscale with its own official script:
 
-   ```
-   sudo tailscale up
-   ```
+```
+curl -fsSL https://tailscale.com/install.sh | sh
+```
 
-   Open the address that it shows on your computer and sign in.
-2. On Tailscale's website, open **DNS** and check that **MagicDNS** and **HTTPS Certificates** are on.
-3. Still there, open **Machines**, click the three dots beside `persistence-harness` and choose **Disable key
-   expiry**. Otherwise the VM is signed out after some months (180 days, unless you changed it).
-4. In the text console:
+```
+sudo tailscale up
+```
 
-   ```
-   sudo persistence-harness connect
-   ```
+Open the address that it shows, on your computer, and sign in there **with the VM's account**. A private window of your browser keeps
+your own sign-in out of the way.
 
-   It shows an address and a code. The code works once, for some minutes. If Tailscale wants your agreement
-   first, it shows a link for that.
-5. On your Mac or PC, with Tailscale on, open the address and type the code. A new address can take a minute
-   the first time.
+**B. On Tailscale's website, still signed in with the VM's account:**
 
-The name of the VM and of your Tailscale network go into a public list of certificates. That is how HTTPS works.
+1. Open **DNS** and check that **MagicDNS** and **HTTPS Certificates** are on.
+2. Open **Machines**, click the three dots beside the VM and choose **Disable key expiry**. Otherwise the VM is signed out after some
+   months (180 days, unless you changed it).
+
+**C. Share the VM with your account.** Click the same three dots, **Share**, then **Copy invite link**, **Copy share link**. Open that link
+where you are signed in to Tailscale with **your** account, and accept it. The VM then shows up among your own machines, marked as shared.
+
+- Your account sees this one VM and nothing else of the VM's account. The VM cannot start a connection to your machines.
+- You need to be Owner, Admin or IT admin on both sides, which you are in accounts that you made yourself.
+- **MagicDNS** has to be on in your account too. The VM is only found under its full name, the one that ends in `.ts.net`.
+
+**D. Let your account in,** in the VM's text console. Type it as Tailscale shows it:
+
+```
+sudo persistence-harness account you@example.com
+```
+
+Only this console can do that. No page and no device that is already in can.
+
+**E. Get the code:**
+
+```
+sudo persistence-harness connect
+```
+
+It says which accounts may use the code, and shows an address and the code. The code works once, for some minutes. If Tailscale wants
+your agreement first, it shows a link for that: open it with the VM's account.
+
+**F. On your Mac or PC,** with Tailscale on, open the address and type the code. A new address can take a minute the first time.
+
+**"This Tailscale account is not let in"?** Then the device is signed in with an account that is neither the VM's nor the one from D.
+Do D with the account that the device uses, then E for a new code, and load the page again.
+
+The name of the VM and of its Tailscale network go into a public list of certificates. That is how HTTPS works.
 Nobody can open the page because of it.
 
-Type `sudo persistence-harness connect` again for each further device, or click **Allow** on a device that is in.
+Type `sudo persistence-harness connect` again for each further device, or click **Allow** on a device that is in. One account beside the
+VM's own can be let in. Another name after `account` takes its place, and `sudo persistence-harness account --none` takes it away.
 
 ## 7. Add the model
 
@@ -253,6 +330,7 @@ What you can type there:
 |---|---|
 | `sudo persistence-harness status` | how everything stands |
 | `sudo persistence-harness connect` | the address, and a code for one more device |
+| `sudo persistence-harness account you@example.com` | let the devices of that Tailscale account ask, too |
 | `sudo persistence-harness start` | start the open run |
 | `sudo persistence-harness stop` | stop it properly |
 | `sudo persistence-harness emergency-stop` | stop everything at once |
@@ -343,8 +421,15 @@ The Debian in the AI's own computer is a separate one. An existing run keeps its
 Two AIs can write texts to each other: this one and one in another harness, on Linux, Windows or a Mac. It is off until both owners
 have said yes on their pages.
 
-**First a relay.** It is one small container that passes sealed texts on. It runs on Unraid, a Synology, any other Docker machine at home,
-or a VPS. One is enough for both sides. [RELAY-SETUP.md](other-ai/RELAY-SETUP.md) has the steps for each, on their own web pages.
+**First a relay.** It is one small container that passes sealed texts on. One is enough for both sides.
+
+- **On this Proxmox,** the short way: one line in the Shell of the node makes a small container (LXC) of its own with the relay in it. For
+  its ID, hostname, VLAN and a fixed address choose **Advanced** there. The line and the steps are in the relay's own guide,
+  [The relay in a container on Proxmox](https://github.com/ludahomelab/persistence-harness-link/blob/main/docs/other-ai/PROXMOX.md).
+- **Elsewhere:** Unraid, a Synology, any other Docker machine at home, or a VPS. [RELAY-SETUP.md](other-ai/RELAY-SETUP.md) has the steps for
+  each, on their own web pages.
+
+What counts for all of them:
 
 - **Not in this VM.** Nothing from outside gets into this VM, and that stays so. The other harness could not reach a relay in here.
 - Both in your home: its address is `http://` with the machine's number, such as `http://192.168.1.20:8787`. A name does not work
@@ -376,7 +461,9 @@ it any more. Then disconnect, and make a new one.
 
 ## 13. If something is wrong
 
-- **The page does not open:** is Tailscale on, on the device? Then `sudo persistence-harness status`.
+- **The page does not open:** is Tailscale on, on the device? Is the VM shared with the account of that device (step 6, C)? Then
+  `sudo persistence-harness status`.
+- **"This Tailscale account is not let in":** step 6, D and E.
 - **"The model does not answer":** the run waits and goes on by itself. Look at the model's computer.
 - **xterm.js stays black:** press Enter. Is there a **Serial Port (serial0)** under **Hardware**? A new serial port needs a
   full shutdown and start, not only a reboot.
@@ -384,7 +471,8 @@ it any more. Then disconnect, and make a new one.
 - **Console opens xterm.js though you want the desktop:** use the little arrow beside **Console**. With a serial port, Proxmox
   can choose the text console by itself.
 - **The disk is full:** delete old checkpoints and runs on the page. Or make it bigger: **Hardware**, **Hard Disk**, **Disk
-  Action**, **Resize**. Debian has to be told to use the new space, which is a job of its own, so start with 40 GB.
+  Action**, **Resize**. A VM from the short way uses the new space after a restart. In one that you installed by hand, Debian has to be
+  told, which is a job of its own, so start with 40 GB there.
 - **"The relay cannot be reached":** open the relay's address in a browser on another computer at home. If it shows
   `persistence-harness-relay`, look at a firewall between the VM and it. In the text console this must show the same:
   `curl http://<the relay's number>:8787`
@@ -393,7 +481,7 @@ it any more. Then disconnect, and make a new one.
 
 ## Where this comes from
 
-Read in December 2026:
+Read in December 2026 (Tailscale's page on sharing in its state of October 2026):
 
 - [Proxmox VE 9.3: virtual machines](https://pve.proxmox.com/pve-docs/qm.1.html), its
   [settings](https://pve.proxmox.com/wiki/Manual:_qm.conf), [backup](https://pve.proxmox.com/pve-docs/chapter-vzdump.html) and
@@ -402,6 +490,8 @@ Read in December 2026:
   older, from 2019) and [backup consistency](https://pve.proxmox.com/wiki/VM_Backup_Consistency)
 - [Debian 13 installer](https://www.debian.org/releases/trixie/debian-installer/)
 - [virt-viewer](https://virt-manager.org/download), [aSPICE Pro](https://apps.apple.com/app/id1560593107)
-- Tailscale: [Linux](https://tailscale.com/docs/install/linux), [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve),
+- [Debian's ready images](https://cloud.debian.org/images/cloud/), and the way that the VM scripts of
+  [community-scripts](https://github.com/community-scripts/ProxmoxVE) ask and work
+- Tailscale: [sharing](https://tailscale.com/docs/features/sharing), [Linux](https://tailscale.com/docs/install/linux), [Serve](https://tailscale.com/docs/reference/tailscale-cli/serve),
   [key expiry](https://tailscale.com/docs/features/access-control/key-expiry)
 - [Proxmox firewall](https://pve.proxmox.com/wiki/Firewall): it is off as Proxmox comes

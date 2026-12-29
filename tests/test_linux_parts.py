@@ -9,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 LINUX = sys.platform == "linux"
@@ -259,6 +260,38 @@ class NotHere(unittest.TestCase):
     def test_the_command_asks_for_sudo(self):
         with mock.patch.object(cli.os, "geteuid", lambda: 1000), mock.patch.object(cli.sys, "stderr"):
             self.assertEqual(cli.main(["status"]), 1)
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class WhoMayAsk(unittest.TestCase):
+    """What the console says of Tailscale accounts, before anybody meets a page that turns them away."""
+
+    def said(self, act, also="", own="own@example.com", **given):
+        lines, status = [], json.dumps({"Self": {"UserID": 7}, "User": {"7": {"LoginName": own}}} if own else {})
+        with mock.patch.object(cli, "say", lambda words="": lines.append(words)), \
+                mock.patch.object(cli, "owner", lambda *_a: {"also": also}), \
+                mock.patch.object(cli.subprocess, "run", lambda *_a, **_k: mock.Mock(stdout=status)):
+            act(SimpleNamespace(**given)) if given else act()
+        return "\n".join(lines)
+
+    def test_the_own_account_and_the_way_for_another(self):
+        said = self.said(cli._who_may_ask)
+        self.assertIn("own@example.com", said)
+        self.assertLess(said.index("Share"), said.index("account name@example.com"))
+        self.assertLess(said.index("account name@example.com"), said.index("harness connect"))
+
+    def test_both_accounts_once_another_is_let_in(self):
+        said = self.said(cli._who_may_ask, also="other@example.com")
+        self.assertIn("own@example.com", said)
+        self.assertIn("other@example.com", said)
+        self.assertNotIn("name@example.com", said)
+
+    def test_a_tailscale_that_does_not_say(self):
+        self.assertIn("the account of this VM", self.said(cli._who_may_ask, own=""))
+
+    def test_after_an_account_was_named_the_next_step_is_said(self):
+        self.assertIn("harness connect", self.said(cli.account, also="other@example.com", name="other@example.com", none=False))
+        self.assertNotIn("harness connect", self.said(cli.account, also="other@example.com", name="", none=False))
 
 
 @unittest.skipUnless(LINUX, "for Linux")

@@ -24,6 +24,7 @@ PYTHON = paths.VENV / "bin" / "python"
 HOST = paths.DATA / "host" / "host.json"
 SETTINGS = paths.DATA / "settings.json"
 SETUP = "https://tailscale.com/docs/install/debian"
+MACHINES = "https://login.tailscale.com/admin/machines"
 TAILSCALE = {
     "not_installed": f"Tailscale is not installed in this VM yet. Tailscale's own steps for Debian: {SETUP}",
     "signed_out": "Tailscale is not signed in yet. Type:  sudo tailscale up",
@@ -158,11 +159,37 @@ def _switched_on() -> str:
     return now["address"]
 
 
+def _own_login() -> str:
+    """The Tailscale account of this VM, or "" when it cannot be told."""
+    try:
+        done = subprocess.run(["/usr/bin/tailscale", "status", "--json"], capture_output=True, text=True, timeout=20, check=False)
+        said = json.loads(done.stdout)
+        return str(said["User"][str(said["Self"]["UserID"])]["LoginName"]).lower()
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return ""
+
+
+def _who_may_ask() -> None:
+    """Said before a code is shown: a device of any other account is turned away and never sees where to type it."""
+    also = owner("/api/remote").get("also")
+    say()
+    say("A device can only use the code if it is signed in to Tailscale with one of these accounts:")
+    say(f"    {_own_login() or 'the account of this VM'}   (this VM's own)")
+    if also:
+        say(f"    {also}   (let in by you; this VM must be shared with it)")
+        return
+    say("Is your device signed in with another account? Then do this first:")
+    say(f"    1. Share this VM with that account: {MACHINES}, the three dots beside the VM, Share.")
+    say("    2. Type here:  sudo persistence-harness account name@example.com")
+    say("    3. Type here once more:  sudo persistence-harness connect")
+
+
 def connect(given) -> int:
     """The address for the other computers, and a code that lets the next one in."""
     if Path("/usr/bin/tailscale").exists():  # (it may change its own address there, and nothing else of the VM)
         subprocess.run(["/usr/bin/tailscale", "set", f"--operator={paths.HARNESS}"], capture_output=True, check=False)
     address = _switched_on()
+    _who_may_ask()
     offer = owner("/api/devices/add", "POST")["offer"]
     code = offer["code"]
     say()
@@ -186,7 +213,13 @@ def account(given) -> int:
     if given.none or given.name:
         owner("/api/remote/account", "POST", {"login": given.name or ""})
     also = owner("/api/remote").get("also")
-    say(f"Devices of {also} may ask to connect, too." if also else "Only devices of this VM's own Tailscale account may ask to connect.")
+    if not also:
+        say("Only devices of this VM's own Tailscale account may ask to connect.")
+        return 0
+    say(f"Devices of {also} may ask to connect, too.")
+    if given.name:
+        say(f"They reach this VM once it is shared with that account: {MACHINES}, the three dots beside the VM, Share.")
+        say("Then type this, for a code:  sudo persistence-harness connect")
     return 0
 
 
