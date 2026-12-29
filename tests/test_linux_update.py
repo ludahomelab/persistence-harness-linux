@@ -628,13 +628,24 @@ class GoesOn(unittest.TestCase):
 
             with self.subTest(name), tempfile.TemporaryDirectory() as at, mock.patch.object(again, "FILE", Path(at, "at-work.json")), \
                     mock.patch.object(again, "life_settings"), mock.patch.object(again, "harness_running", lambda _: False), \
-                    mock.patch.object(again, "_counts", lambda _, counts=counts: f"{counts[0]}+3"), mock.patch.object(again.subprocess, "run", stop), \
+                    mock.patch.object(again, "_counts", lambda _, counts=counts: f"{counts[0]}-8bb7a016+3-b1262e16"), mock.patch.object(again.subprocess, "run", stop), \
                     mock.patch.object(again, "Control", lambda _, emergency=emergency: mock.Mock(emergency=lambda: emergency)), \
                     mock.patch.object(again.time, "sleep"):  # fmt: skip
-                again._write({"life": "/x", "counts": "5+3", "by": 1})
+                again._write({"life": "/x", "counts": "5-8bb7a016+3-b1262e16", "by": 1})
                 self.assertEqual(again.stop_for_update(lambda _: None), again.EMERGENCY if emergency else "")
                 self.assertEqual(counts[0], before if emergency else before + 2 + others)
                 self.assertEqual(again._read().get("by") == "update", noted)
+
+    def test_the_harness_counts_the_two_stops_as_two(self):
+        from harness.control import Control
+
+        with tempfile.TemporaryDirectory() as at:
+            control = Control(Path(at))
+            self.assertEqual(again._own(control.generation()), 0)
+            for _ in range(2):
+                control.request_stop()
+            self.assertEqual(again._own(f"{control.generation()}+1-b1262e16"), 2)
+        self.assertLess(again._own(None), 0)
 
     def test_after_an_update_the_run_goes_on_although_that_is_switched_off_for_restarts(self):
         for by, starts in (("shutdown", False), ("update", True)):

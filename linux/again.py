@@ -11,6 +11,7 @@ stopped. After a power cut it is the same file that says which run it was.
 import contextlib
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -143,9 +144,9 @@ def stop_for_update(say) -> str:
 
 
 def _own(counts: str | None) -> int:
-    """How often the run itself was stopped until then."""
-    first = (counts or "").partition("+")[0]
-    return int(first) if first.isdecimal() else -9
+    """How often the run itself was stopped until then: "7-8bb7a016+3-...", or "0" when it never was."""
+    found = re.match(r"([0-9]+)(-[0-9a-f]+)?(\+|$)", counts or "")
+    return int(found[1]) if found else -9
 
 
 def shutdown() -> int:
