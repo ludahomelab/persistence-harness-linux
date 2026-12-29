@@ -195,6 +195,11 @@ def connect(relay: str, key: str, invites: bool) -> str:
     if invites:
         status, said = do("invite", relay=relay, key="wrong-key-wrong-key", name="Two")
         check("a wrong access key is refused in words", status == 409 and "access key" in said["error"], said)
+        if relay.startswith("http://"):  # (the name is looked at first, so it was taken when the words are about the port)
+            no_port = relay.rpartition(":")[0]
+            status, said = do("invite", relay=no_port, key=key, name="Linux harness 2")
+            check("a forgotten port is named, and a name with harness in it is taken",
+                  status == 409 and "has no port" in said["error"] and f"{no_port}:8787" in said["error"], said)
         status, said = do("invite", relay=relay, key=key, name="Two")
         if not check("an invitation is made through the relay", status == 200, json.dumps(said)[:300]):
             return ""
