@@ -73,6 +73,25 @@ last, take `vm/relay_wall.py` and the lines about relays in `vm/egress_proxy.py`
 | When one owner disconnected while the other harness had something to send, even only a confirmation, the relay refused that, and the harness stopped before it looked for the other side's last word. Its page showed the connection with an error for up to seven days, and no new one could be made for that run without ending it by hand. | `9f8697b` |
 | The AI's computer could open a relay that is on the internet. It could do nothing there without a key, but only the harness is meant to reach it. The filter finds the store of the connections by itself, through the place file, so nothing else has to change. | `6a27e7d` |
 
+## Five faults that the Mac version found, and how they stood here
+
+The Mac version listed them in its own `docs/FROM-WINDOWS.md`. **All five were real here too.** Each has a test that failed before its
+repair (`tests/test_shared_faults.py`).
+
+| What was wrong | Here | For Windows and Mac |
+|---|---|---|
+| Deleting a run gave a file write permission where that failed. This followed a link, so it could change a file outside the run. | `ffb95b8`, the Mac's repair | Nothing: on Windows it stays as it was. |
+| A folder for backups could not be chosen, and the backups of a lost run were not found, because a path with a drive letter was asked for. | `1ef4582`, the Mac's repair and the words for a VM | Nothing. |
+| A connection that must be cut hard ended softly, because its two numbers were in Windows' form. | `1227eff`, the Mac's repair | Nothing. |
+| The AI's commands could open the server of their own model when that stands on the internet. | `f3a04a4` | **Windows should take this one as it is.** Its Stop and Start know the web filter by its exact arguments (`_serving_proxy` in `harness/power.py`), so the Mac's `--model-host` would break them. Here the filter reads the address itself: from the record of the machine's last start, and from that run's `life.toml`. The Mac needs nothing. |
+| The page's server asked for the computer's own name before it answered. | `cf00cd3`, the Mac's repair | **Windows should take it,** also for `harness/claude_code_check.py`, which the Mac did not change. |
+
+Found beside them:
+
+| What was wrong | Repaired in | For whom |
+|---|---|---|
+| A run could be deleted for good while another run still used a file in its folder. The look for that counted only paths with a drive letter. | `ffb95b8`, `refusal()` in `harness/run_removal.py` | **The Mac has it too.** Windows does not. |
+
 ## Left out
 
 | What | Why |

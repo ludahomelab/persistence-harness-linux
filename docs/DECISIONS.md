@@ -103,6 +103,9 @@ than all of that, two VMs are better.
   relay's port alone cannot be told apart. The price: other websites on that same VPS are closed to the AI too.
 - **If the store cannot be read, the AI's internet is off,** as for every other question that the filter cannot answer. The reason is in the
   list of refused requests.
+- **The server of the AI's own model is shut to its commands as well,** by its name and its addresses, also when it is a cloud service. So the AI
+  cannot read other pages under that very name either. The filter reads the address in the run's settings before each connection, because
+  Stop and Start know the filter by its exact arguments, and a new one would keep them from finding it.
 - **The numbers of messages follow the clock.** A VM gets snapshots and restores, more than a PC does. After one the harness has forgotten which
   numbers it used, and the other side refuses a number that it saw. A number that is never below the time in milliseconds cannot come
   twice. The other side needs no change for it, so this also works with the Windows version as it is.
@@ -121,6 +124,13 @@ than all of that, two VMs are better.
 - **A deploy key for GitHub,** because it works for one repository and can be deleted with one click. A GitHub sign-in would open all of them.
 - **The first round before the next Windows version is merged, the second after it.** A fault that belongs to the hardware is easier to find
   while nothing else changes, and the step between the two is a real update.
+
+## Backups on a second disk
+
+- **A folder that the harness may not write to is refused when it is chosen,** with the one line that allows it. Otherwise the first sign of
+  it would be a failed backup, ten minutes into a run. The harness does not change the rights of a disk by itself.
+- **A disk that is not connected is no reason to write elsewhere.** A run that had its backups there says that they are gone, and makes no new folder
+  of that name on the VM's own disk.
 
 ## Left out
 

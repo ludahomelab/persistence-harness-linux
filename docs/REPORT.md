@@ -4,7 +4,9 @@
 
 **Yes, in one VM, as far as it could be tested without your Proxmox.** The harness, its page and the AI's computer run in one Debian 13 VM, with
 no VM inside it. In a real Debian 13 VM with KVM, the harness saw the screen, used the mouse and the keyboard, ran the AI, and kept it away from
-itself, from the home network and from the model server. It was never tried on Proxmox, nor with a real model.
+itself, from the home network and from the model server. On a real Proxmox it was installed once, by its owner and
+by hand: the installation, Tailscale and letting in a second Tailscale account worked there. A first run is at
+work there. How it goes over days is not known yet.
 
 **Its AI can write to an AI in another harness ("Link"), also to the Windows version.** The feature came from there with its whole history
 (`8384ff3`). A VM that was set up before can be updated, and keeps its runs.
@@ -32,6 +34,8 @@ There are four kinds of proof here, and they are not worth the same:
 | **The model server goes away** | The run waited, and went on by itself when the server was back. |
 | **Its computer** | The AI installed a program with `apt` and restarted its computer, and its files were still there. A checkpoint was saved while it worked, and later the run and its computer went back to it. |
 | **Off and on** | A shutdown stops the run gently first, and took 5 seconds. After the start it goes on by itself. After a cut of the power too, with its files. A run that you stopped stays stopped. |
+| **Backups on a second disk** | A new disk was refused with the line that opens it to the harness, and could be chosen after that line. The run made its backup there. The disk was taken away, and the page said so. The run was then deleted for good with its folder, found in the backups, brought back, and still knew what the AI had noted. |
+| **The model's server on the internet** | A public website stood in for it: open to the AI before, closed by name while the run's settings named it as its model's server, open again after. Other websites stayed open. |
 | **An update** | The version from before Link (`9882947`) was installed, and made a run, a file in the AI's computer and a checkpoint. This version was installed over it. All of the run was there, it went on in the same computer, and the old checkpoint could be loaded. While a run was at work the installer refused, and changed nothing. |
 | **The walls** | 20 attempts by the administrator of the box, all refused: the serial port, the disk, the kernel's modules, settings, log, clock and firewall, a network card, a `/proc` of its own, new accounts, and more. No file, program or folder of the harness is visible from the box. |
 | **The network** | The AI reached debian.org. It did not reach the model server, the VM, the router or the VM's own services, neither through the filter nor around it. The filter's own service could not reach them either. |
@@ -81,6 +85,11 @@ most of it), and the AI's idle desktop 0.25 GB. The installation took about 2 mi
 - Saving a checkpoint of a run at work ended the run (one line was missing).
 - One greedy program slowed the whole box for minutes.
 
+Five more faults were found by the Mac version, and all five were real here: a hard cut of a connection that was soft, a model's server on the
+internet that the AI's commands could open, backups in a folder of your choice, the rights of a file outside a run that was deleted, and a start that waited
+for the computer's own name. A sixth was found beside them. [FROM-WINDOWS.md](FROM-WINDOWS.md#five-faults-that-the-mac-version-found-and-how-they-stood-here)
+lists them with their commits.
+
 With Link, four faults in Link itself, which came with it from the Windows version, and one gap in the walls around it.
 [FROM-WINDOWS.md](FROM-WINDOWS.md#for-windows-and-mac-what-was-found-in-link-here) lists each with its commit.
 
@@ -117,13 +126,16 @@ Nothing was left for Claude Code to do, so it was not used.
 
 ## Never tested
 
-- **Proxmox itself:** making the VM, its web page, xterm.js, noVNC and SPICE through it, snapshots, going back, backups to your backup server, restoring.
+- **Most of Proxmox.** Done there by hand, and it worked: making the VM, the installation, Tailscale, opening the page from a second
+  Tailscale account, and starting a run. Not done there: an update, SPICE, snapshots, going back, backups to your backup server, restoring.
 - **aSPICE on a Mac and virt-viewer on Windows.** The same SPICE screen was read by another SPICE program.
-- **The real Tailscale.** A made-up one stood in its place, so the address, its certificate and the sign-in were not seen.
+- **The rest of the real Tailscale:** a phone, a device that is taken out again, a key that ends. In the test machines a made-up one stood in its place.
 - **Link between two homes, over the internet, or with a real VPS** and a certificate from Let's Encrypt. And the pages of Unraid, Synology and
   Portainer for the relay.
 - **Link with the Mac version.**
-- **A real model.** Not one on your network and not one in the cloud. No key was used and nothing was paid.
+- **A backup folder on a network share** (SMB or NFS). Only a second disk of the VM was tried.
+- **A real model, in these tests.** Not one on your network and not one in the cloud. No key was used and nothing was paid. The first run on the real Proxmox has one, but
+  nothing was measured there.
 - **Long runs.** The longest test run took minutes, not days.
 - **An attack on the kernel.** The walls were tried with the means that an administrator in the box has, not with known or unknown holes.
 - **Moving the VM** to another node while it runs.
