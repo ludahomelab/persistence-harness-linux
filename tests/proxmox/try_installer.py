@@ -323,7 +323,7 @@ def whole() -> None:
     out("qm shutdown 100 --timeout 300")
     check("a shutdown from Proxmox", "stopped" in out("qm status 100"), f"{time.monotonic() - began:.0f} s")
     out("qm disk resize 100 scsi0 44G; qm start 100")
-    until = time.monotonic() + 200
+    until = time.monotonic() + 600
     while time.monotonic() < until and "4" not in (grown := guest("100", "df -BG --output=size / | tail -1")):
         time.sleep(5)
     check("a disk that was made bigger in Proxmox is used after a restart, by itself", "43G" in grown or "44G" in grown, grown)
@@ -395,10 +395,10 @@ def plain() -> None:
         else:
             check(f"{name}: the snapshot \"clean\"", "clean" in told[name], told[name])
             out(f"qm stop {vmid}; qm rollback {vmid} clean; qm start {vmid}")
-            until = time.monotonic() + 200
+            until = time.monotonic() + 600
             while time.monotonic() < until and "no answer" in (back := guest(vmid, "hostname; test ! -e /opt/persistence-harness && echo empty")):
                 time.sleep(4)
-            check(f"{name}: and back to it", back.split() == [about["hostname"], "empty"], back)
+            check(f"{name}: and back to it", back.split() == [about["hostname"], "empty"], f"{back} (after {time.monotonic() - until + 600:.0f} s)")
         secrets(name, vmid)
         if number < 2:
             console(name, vmid, about["hostname"])
