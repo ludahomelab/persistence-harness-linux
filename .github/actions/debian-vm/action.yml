@@ -8,8 +8,14 @@ runs:
       shell: bash
       run: |
         sudo mkdir -p "$VM_WORK" && sudo chown "$USER" "$VM_WORK"
-        sudo apt-get update -qq
-        sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg spice-client-gtk
+        # (now and then a mirror of GitHub's machine stops answering in the middle, and apt then waits for ever)
+        TOOLS="qemu-system-x86 qemu-system-modules-spice qemu-utils seabios libarchive-tools cpio ffmpeg spice-client-gtk"
+        for n in 1 2 3 4; do
+          sudo timeout -k 10 150 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update -qq &&
+            sudo timeout -k 10 240 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -y -qq --download-only --no-install-recommends $TOOLS && break
+          echo "The tools could not be loaded, try $n"; sleep 10
+        done
+        sudo apt-get install -y -qq --no-install-recommends $TOOLS
         sudo chmod 666 /dev/kvm
     - id: base
       uses: actions/cache/restore@v5
