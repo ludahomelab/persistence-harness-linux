@@ -373,7 +373,7 @@ def good() -> int:
     page.post("/api/power/stop", {"machine": True})
     off()
     was = whole()
-    said = host(f"cd {CLONE} && ./install.sh")
+    said = host(f"cd {CLONE} && ./install.sh 2>&1")
     check("the installer of a folder that is behind takes nothing away", "git pull" in said and whole() == was and own()["version"] == number(1), said[-300:])
     check("and the page is there", up(), "")
     # ---- one more, with a stopped run ------------------------------------------------------------
