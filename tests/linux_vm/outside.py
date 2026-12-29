@@ -129,8 +129,11 @@ def consoles() -> None:
     line.types("echo still-$((2+2))")
     check("serial console: it answers while SPICE and VNC are open", "still-4" in line.says("still-4"))
     said = {"SPICE": a.communicate()[0]}
-    time.sleep(1)
-    seen = novnc.look()
+    for _ in range(20):  # (it learns the new size of the screen from the next picture)
+        time.sleep(1)
+        seen = novnc.look()
+        if (novnc.width, novnc.height) == (1280, 800):
+            break
     check("VNC, as noVNC has it, shows the desktop at the same time", (novnc.width, novnc.height) == (1280, 800) and len(seen) > 20,
           f"{novnc.width} x {novnc.height}, {len(seen)} colours")
     vm.qmp("screendump", filename=str(outside.resolve()), format="png")

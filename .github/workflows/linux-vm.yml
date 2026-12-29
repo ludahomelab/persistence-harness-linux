@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   workflow_call:  # (by release.yml, for a commit that is to be a release)
   push:
-    branches: [main, updates]
+    branches: [main]
     paths-ignore: ['docs/**', '**.md', 'tests/two_vms/**', '.github/workflows/two-vms.yml', 'linux/release.json', '.github/workflows/release.yml']
 
 permissions:
@@ -160,7 +160,7 @@ jobs:
       - name: Two relays beside the VM, one with http and a number, one with https and a name
         run: |
           docker compose -f relay/paste-home.yaml -p home up -d
-          RELAY_DOMAIN=relay.made-up.internal docker compose -f relay/paste-vps.yaml -p vps up -d
+          for again in 1 2 3; do RELAY_DOMAIN=relay.made-up.internal docker compose -f relay/paste-vps.yaml -p vps up -d && break; sudo ss -ltnp 'sport = :443'; sleep 10; done
           sleep 15; docker ps
           mine=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+')
           key() { docker compose -f relay/$1.yaml -p $2 exec -T relay cat /data/access-key.txt; }
