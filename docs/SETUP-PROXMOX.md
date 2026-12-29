@@ -112,7 +112,11 @@ type this one line by hand. The installer in step 5 sets it up for good.
 sudo systemctl enable --now serial-getty@ttyS0
 ```
 
-Sign in with your account. In xterm.js you can copy and paste.
+**`ttyS0` ends in a capital S and a zero.** In noVNC they look like 5 and 0. If the command hangs, press Ctrl+C and check that. Did you
+type `tty50`? Then turn that one off, or each start of the VM may wait for it: `sudo systemctl disable serial-getty@tty50`. Then type
+the right line.
+
+Now choose **xterm.js** and sign in with your account. There you can copy and paste.
 
 ## 5. Install Persistence Harness
 

@@ -42,6 +42,10 @@ and type this one line by hand:
 sudo systemctl enable --now serial-getty@ttyS0
 ```
 
+**`ttyS0` ends in a capital S and a zero.** In noVNC they look like 5 and 0. If the command hangs, press Ctrl+C and check that. Did you
+type `tty50`? Then turn that one off, or each start of the VM may wait for it: `sudo systemctl disable serial-getty@tty50`. Then type
+the right line.
+
 From now on use **xterm.js**, where you can copy and paste. Press Enter once if it is empty.
 
 ## 3. The way from the second VM to the first
