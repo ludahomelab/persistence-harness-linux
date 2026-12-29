@@ -313,7 +313,8 @@ def cut_off(writer: asyncio.StreamWriter) -> None:
     writer.transport.abort()
     if held is not None:
         with suppress(OSError):
-            held.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("hh", 1, 0))
+            held.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                            struct.pack("hh" if sys.platform == "win32" else "ii", 1, 0))
             held.close()
 
 
