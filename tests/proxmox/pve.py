@@ -94,7 +94,7 @@ def boot() -> None:
     if not second.exists():
         subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", second, "200G"], check=True)
     log = (WORK / "qemu.log").open("ab")
-    subprocess.Popen(machine("-drive", f"file={second},if=none,id=b,format=qcow2,discard=on,cache=unsafe", "-device", "scsi-hd,drive=b",
+    subprocess.Popen(machine("-drive", f"file={second},if=none,id=b,format=qcow2,discard=on,cache=unsafe", "-device", "scsi-hd,drive=b,serial=second",
                              # (Proxmox keeps the address of its installation, so this small network gives its VMs others)
                              net=",dhcpstart=10.0.2.50"),
                      stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)  # fmt: skip

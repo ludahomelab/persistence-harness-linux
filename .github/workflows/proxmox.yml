@@ -20,13 +20,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [whole, plain, stops, later]
-    name: ${{ matrix.part }}
+        part: [whole, stops, later]
+        rounds: ['']
+        include: # (five kinds of storage, one after the other, take two hours on a slow machine)
+          - {part: plain, rounds: '0,1,2'}
+          - {part: plain, rounds: '3,4'}
+    name: ${{ matrix.part }} ${{ matrix.rounds }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
       PVE_WORK: /mnt/pve
       OUT: ${{ github.workspace }}/out
+      ROUNDS: ${{ matrix.rounds }}
       HARNESS_REF: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v7
@@ -51,5 +56,5 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: proxmox-${{ matrix.part }}
+          name: proxmox-${{ matrix.part }}-${{ matrix.rounds }}
           path: out

@@ -336,11 +336,12 @@ def second_disk() -> None:
       rm -f /etc/apt/sources.list.d/pve-enterprise.sources /etc/apt/sources.list.d/ceph.sources
       systemctl stop pve-daily-update.timer pve-daily-update.service 2>/dev/null || true
       until apt-get -qq update; do sleep 5; done; apt-get -qq -o DPkg::Lock::Timeout=300 install -y dnsmasq-base >/dev/null
-      sfdisk -q /dev/sdb <<< $'label: gpt\n,45G\n,45G\n,45G\n,45G\n'; sleep 2
-      zpool create -f tank /dev/sdb1; pvesm add zfspool zfs-thick --pool tank --content images; pvesm add zfspool zfs-thin --pool tank --content images --sparse 1
-      vgcreate -y -q thick /dev/sdb2; pvesm add lvm lvm-thick --vgname thick --content images
-      mkfs.btrfs -q -f /dev/sdb3; mkdir -p /mnt/btr /mnt/dir; mount /dev/sdb3 /mnt/btr; pvesm add btrfs btr --path /mnt/btr --content images
-      mkfs.ext4 -q -F /dev/sdb4; mount /dev/sdb4 /mnt/dir; pvesm add dir folder --path /mnt/dir --content images
+      disk=$(ls /dev/disk/by-id/scsi-*second | head -1)  # (by its name: which one is sda changes from start to start)
+      sfdisk -q $disk <<< $'label: gpt\n,45G\n,45G\n,45G\n,45G\n'; udevadm settle; sleep 2
+      zpool create -f tank ${disk}-part1; pvesm add zfspool zfs-thick --pool tank --content images; pvesm add zfspool zfs-thin --pool tank --content images --sparse 1
+      vgcreate -y -q thick ${disk}-part2; pvesm add lvm lvm-thick --vgname thick --content images
+      mkfs.btrfs -q -f ${disk}-part3; mkdir -p /mnt/btr /mnt/dir; mount ${disk}-part3 /mnt/btr; pvesm add btrfs btr --path /mnt/btr --content images
+      mkfs.ext4 -q -F ${disk}-part4; mount ${disk}-part4 /mnt/dir; pvesm add dir folder --path /mnt/dir --content images
       ip link add vmbr1 type bridge vlan_filtering 1; ip link set vmbr1 up; bridge vlan add dev vmbr1 vid 2-4094 self
       ip link add link vmbr1 name vmbr1.30 type vlan id 30; ip addr add 10.30.0.1/24 dev vmbr1.30; ip link set vmbr1.30 up
       printf '\nauto vmbr1\niface vmbr1 inet manual\n\tbridge-ports none\n\tbridge-stp off\n\tbridge-fd 0\n\tbridge-vlan-aware yes\n\tbridge-vids 2-4094\n#made up for the tests\n' >> /etc/network/interfaces
