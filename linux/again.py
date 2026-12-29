@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from harness.control import held_retry
+from harness.control import Control, held_retry
 from harness.life_folder import harness_running, life_settings
 from harness.power import VmPaths, generation_token
 
@@ -31,6 +31,7 @@ SHUTDOWN_SECONDS = 260
 UPDATE = "update"
 GENTLE_SECONDS = 900  # (the harness itself lets a reply or a tool finish for two minutes, then saves)
 SHOWS_ITSELF_SECONDS = 1200
+EMERGENCY = "An emergency stop is in force. Everything stays as it is, and nothing was installed."
 
 
 def _write(said: dict) -> None:
@@ -112,6 +113,9 @@ def stop_for_update(say) -> str:
         return "The run that works was not started in the usual way. Stop it on the page first."
     life = Path(said["life"])
     s, before = life_settings(life), _counts(life)
+    control = Control(s.control_dir)
+    if control.emergency() is not None:
+        return EMERGENCY
     owner = [sys.executable, "-m", "harness.owner", "--life", str(life), "stop"]
     say("An update: the run is asked to stop gently")
     if subprocess.run([*owner, "--request-only"], cwd=HERE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False).returncode:
@@ -121,6 +125,8 @@ def stop_for_update(say) -> str:
         if time.monotonic() > until:
             return "The run was asked to stop, and it has not ended yet. It was not ended by force."
         time.sleep(1)
+    if control.emergency() is not None:
+        return EMERGENCY
     with contextlib.suppress(subprocess.TimeoutExpired):
         subprocess.run([*owner, "--with-machine"], cwd=HERE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                        timeout=SHUTDOWN_SECONDS, check=False)  # fmt: skip
@@ -128,10 +134,18 @@ def stop_for_update(say) -> str:
     while harness_running(s.lock_path) and time.monotonic() < until:
         time.sleep(0.2)
     time.sleep(1)  # (its start takes its own note away in this moment)
-    # (what somebody had stopped before this stays stopped)
-    if before == said["counts"] and (now := _counts(life)) is not None:
+    # The two stops above are this update's own. With one more, before or meanwhile, somebody stopped the run on purpose,
+    # and it stays stopped.
+    now = _counts(life)
+    if before == said["counts"] and _own(now) == _own(before) + 2 and control.emergency() is None:
         _write({"life": str(life), "counts": now, "by": UPDATE})
     return ""
+
+
+def _own(counts: str | None) -> int:
+    """How often the run itself was stopped until then."""
+    first = (counts or "").partition("+")[0]
+    return int(first) if first.isdecimal() else -9
 
 
 def shutdown() -> int:

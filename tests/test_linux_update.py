@@ -617,6 +617,25 @@ class Page(Folders):
 
 @unittest.skipUnless(LINUX, "for Linux")
 class GoesOn(unittest.TestCase):
+    def test_a_run_that_somebody_else_stops_meanwhile_stays_stopped(self):
+        for name, others, emergency, before, noted in (("nobody", 0, None, 5, True), ("the owner", 1, None, 5, False),
+                                                       ("an emergency stop", 0, "yes", 5, False), ("before the click", 0, None, 6, False)):  # fmt: skip
+            counts = [before]
+
+            def stop(argv, counts=counts, others=others, **_):
+                counts[0] += 1 + (others if "--request-only" in argv else 0)
+                return mock.Mock(returncode=0)
+
+            with self.subTest(name), tempfile.TemporaryDirectory() as at, mock.patch.object(again, "FILE", Path(at, "at-work.json")), \
+                    mock.patch.object(again, "life_settings"), mock.patch.object(again, "harness_running", lambda _: False), \
+                    mock.patch.object(again, "_counts", lambda _, counts=counts: f"{counts[0]}+3"), mock.patch.object(again.subprocess, "run", stop), \
+                    mock.patch.object(again, "Control", lambda _, emergency=emergency: mock.Mock(emergency=lambda: emergency)), \
+                    mock.patch.object(again.time, "sleep"):  # fmt: skip
+                again._write({"life": "/x", "counts": "5+3", "by": 1})
+                self.assertEqual(again.stop_for_update(lambda _: None), again.EMERGENCY if emergency else "")
+                self.assertEqual(counts[0], before if emergency else before + 2 + others)
+                self.assertEqual(again._read().get("by") == "update", noted)
+
     def test_after_an_update_the_run_goes_on_although_that_is_switched_off_for_restarts(self):
         for by, starts in (("shutdown", False), ("update", True)):
             with self.subTest(by), tempfile.TemporaryDirectory() as at, mock.patch.object(again, "FILE", Path(at, "at-work.json")), \
