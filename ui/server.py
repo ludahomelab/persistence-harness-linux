@@ -36,6 +36,7 @@ from functools import partial
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
@@ -402,6 +403,11 @@ class WindowServer(ThreadingHTTPServer):
         if self.transition:
             self._model_check = threading.Lock()
             self.life._track_command = self.transition.track
+
+    def server_bind(self) -> None:
+        """Without asking for this computer's name, as HTTPServer does: that can take many seconds."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     @property
     def started(self) -> str:
