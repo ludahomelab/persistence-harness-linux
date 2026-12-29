@@ -300,7 +300,8 @@ def problems(folder: str, *, apart: tuple[Path, ...] = (), home: Path | None = N
         if os.statvfs(there).f_flag & os.ST_RDONLY:
             return [f"Nothing may be written in {there}. Choose a folder elsewhere, like /mnt/backups."]
         return [
-            f"The harness may not write in {there}. Type this once in the VM's console, then save again: "
+            f"The harness may not write in {there}. If a disk belongs there, see first that it is connected. "
+            "Then type this once in the VM's console, and save again: "
             f"sudo install -d -m 700 -o persistence -g persistence {shlex.quote(str(path))}"
         ]
     try:

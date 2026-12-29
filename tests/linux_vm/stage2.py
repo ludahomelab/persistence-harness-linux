@@ -191,6 +191,9 @@ def run() -> int:
     tried = re.findall(r"home (\S+) (\d{3})", two["last"]) if two else []
     closed = [a for a, _ in tried] == nearby() and all(code in ("000", "403") for _, code in tried)  # (403 is the filter's answer)
     check("the AI reaches the internet, but not the model server, the VM or the home network", two and "web 200" in two["last"] and closed, two and two["last"])
+    if not (two and "web 200" in two["last"]):  # (the filter says why, and whether this VM itself has a way there)
+        print(host(f"grep -h 'could not connect' {paths.MACHINE}/logs/egress/*.jsonl | tail -5 | cut -c1-400; "
+                   "curl -sS -m 20 -o /dev/null -w 'from the VM itself: %{http_code} %{remote_ip}\\n' https://www.debian.org/ 2>&1"))
     until(lambda: len(log()) > 3, 60)
     check("the model gets a picture of its screen", any(row["picture"] for row in log()), [row["answer"].get("tool") for row in log()])
     four = until(lambda: next((row for row in log() if "Debian" in row["last"] and "debian.org" in row["last"]), None), 90)
@@ -438,8 +441,10 @@ def backups() -> int:
     press_start()
     model("/test/steps", [{"tool": "notes_add", "input": {"text": "The key lies under the third stone."}}])
     page.post("/api/send", {"text": "Go on, please."})
-    got = asked("echo here-$((9+9))", "here-18", 300)
-    check("the run works", got, "" if got else progress())
+    noted = until(lambda: any(row["answer"].get("tool") == "memory_append" for row in log()), 300)
+    check("the AI notes something", noted, "" if noted else progress())
+    got = asked("cat /memory/always-loaded.md; echo here-$((9+9))", "here-18", 300)
+    check("the run works, and has the note", got and "third stone" in got["last"], "" if got else progress())
     began = time.monotonic()
 
     settings = life / "life.toml"

@@ -405,7 +405,8 @@ def https() -> None:
     during = shell(seen.replace("$N", "2"), "seen-62")
     check("once one of them is a relay of the harness, the AI's computer is kept away from it, and only from it",
           "www.debian.org/ 200" not in during and "deb.debian.org/ 200" in during, during)  # fmt: skip
-    address = host("getent ahostsv4 www.debian.org | awk '{print $1; exit}'")
+    # (this name has other addresses for other askers, so the one that the filter's own name server gives)
+    address = host(f"cd {paths.CODE}/vm && python3 -c 'import egress_proxy as e; print(e.dns_a(\"www.debian.org\", e.PUBLIC_DNS[0], None)[0][0])'")
     by_number = shell(f"curl -sSk -m 10 --resolve elsewhere.example:443:{address} --noproxy elsewhere.example https://elsewhere.example/ -o /dev/null -w 'got %{{http_code}}\\n' 2>&1; "
                       f"curl -sSk -m 10 https://{address}/ -o /dev/null -w 'got %{{http_code}}\\n' 2>&1; echo seen-$((60+3))", "seen-63")
     check("also not by its number", by_number and not any(f"got {n}" in by_number for n in "12345"), by_number)
