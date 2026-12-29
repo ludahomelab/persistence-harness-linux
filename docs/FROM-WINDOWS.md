@@ -83,8 +83,8 @@ repair (`tests/test_shared_faults.py`).
 | Deleting a run gave a file write permission where that failed. This followed a link, so it could change a file outside the run. | `ffb95b8`, the Mac's repair | Nothing: on Windows it stays as it was. |
 | A folder for backups could not be chosen, and the backups of a lost run were not found, because a path with a drive letter was asked for. | `1ef4582`, the Mac's repair and the words for a VM | Nothing. |
 | A connection that must be cut hard ended softly, because its two numbers were in Windows' form. | `1227eff`, the Mac's repair | Nothing. |
-| The AI's commands could open the server of their own model when that stands on the internet. | `f3a04a4` | **Windows should take this one as it is.** Its Stop and Start know the web filter by its exact arguments (`_serving_proxy` in `harness/power.py`), so the Mac's `--model-host` would break them. Here the filter reads the address itself: from the record of the machine's last start, and from that run's `life.toml`. The Mac needs nothing. |
-| The page's server asked for the computer's own name before it answered. | `cf00cd3`, the Mac's repair | **Windows should take it,** also for `harness/claude_code_check.py`, which the Mac did not change. |
+| The AI's commands could open the server of their own model when that stands on the internet. | `f3a04a4`. Stop and Start know the web filter by its exact arguments (`_serving_proxy` in `harness/power.py`), so the Mac's `--model-host` would break them. The filter reads the address itself: from the record of the machine's last start, and from that run's `life.toml`. | Nothing. Windows repaired it in `b74396b` in nearly the same way: there the record itself holds the address. When that version is merged here, one of the two is enough. |
+| The page's server asked for the computer's own name before it answered. | `cf00cd3`, the Mac's repair | Nothing. Windows has it since `b74396b`. |
 
 Found beside them:
 
