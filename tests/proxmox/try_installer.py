@@ -559,9 +559,11 @@ def later() -> None:
     person.shell.close(force=True)
     check("the window is closed while it installs: the VM stays", "100" in out("sleep 20; qm list"))
     until = time.monotonic() + 9000
-    while time.monotonic() < until and "active" not in guest("100", "systemctl is-active ph-app").split():
+    while time.monotonic() < until and "active" not in (now := guest("100", "systemctl is-active ph-app; cat /run/harness-vm/code")).split():
+        if now.split()[-1:] and now.split()[-1].isdigit() and now.split()[-1] != "0":
+            break  # (it ended, and not well)
         time.sleep(15)
-    said = guest("100", "persistence-harness status; tail -3 /var/log/harness-vm.log")
+    said = guest("100", "persistence-harness status; tail -12 /var/log/harness-vm.log")
     check("and the harness is installed without the window", "The page and the runs: active" in said, said)
 
 
