@@ -278,7 +278,7 @@ def main() -> int:
     from qmp import Qmp
 
     control = Qmp(str(M / "run" / "control.sock"))
-    ai("setsid -f sh -c 'while :; do date +%s.%N > /home/user/ticks; sleep 0.05; done' >/dev/null 2>&1 </dev/null")
+    ai("setsid -f sh -c 'while :; do date +%s.%N > /home/user/ticks.new; mv /home/user/ticks.new /home/user/ticks; sleep 0.05; done' >/dev/null 2>&1 </dev/null")
     time.sleep(1)
     before = time.monotonic()
     control.ask("stop")

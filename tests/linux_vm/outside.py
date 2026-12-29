@@ -123,17 +123,18 @@ def consoles() -> None:
     said = line.says("done-2")
     check("serial console: it is ttyS0, with the owner's account", "/dev/ttyS0" in said and OWNER in said, said)
     spice, outside = OUT / "spice.ppm", OUT / "qemu.png"
-    novnc = Vnc(5907)
+    for _ in range(30):  # (the size is told once, at the beginning, and the desktop may be on its way still)
+        novnc = Vnc(5907)
+        if (novnc.width, novnc.height) == (1280, 800):
+            break
+        time.sleep(2)
     novnc.look()
     a = subprocess.Popen(["timeout", "40", "spicy-screenshot", "-h", "127.0.0.1", "-p", "5930", "-o", spice], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     line.types("echo still-$((2+2))")
     check("serial console: it answers while SPICE and VNC are open", "still-4" in line.says("still-4"))
     said = {"SPICE": a.communicate()[0]}
-    for _ in range(20):  # (it learns the new size of the screen from the next picture)
-        time.sleep(1)
-        seen = novnc.look()
-        if (novnc.width, novnc.height) == (1280, 800):
-            break
+    time.sleep(1)
+    seen = novnc.look()
     check("VNC, as noVNC has it, shows the desktop at the same time", (novnc.width, novnc.height) == (1280, 800) and len(seen) > 20,
           f"{novnc.width} x {novnc.height}, {len(seen)} colours")
     vm.qmp("screendump", filename=str(outside.resolve()), format="png")
