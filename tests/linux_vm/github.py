@@ -64,7 +64,7 @@ def no_page(files):
 def at_the_end(files):
     """It opens the runs, writes into every database what it writes there, and only then is found to be no good."""
     files["linux/transaction.py"] = put(files["linux/transaction.py"], '            if said.get("healthy") is True:\n                return ""\n',
-                                        '            if said.get("healthy") is True:\n                return "a made-up fault at the very end"\n')  # fmt: skip
+                                        '            if said.get("healthy") is True:\n                return "a made-up fault at the very end" if paths.UPDATE_JOURNAL.exists() else ""\n')  # fmt: skip
 
 
 def waits(files):

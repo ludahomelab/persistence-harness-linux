@@ -127,7 +127,7 @@ def by_button() -> int:
 
 def has_everything() -> None:
     check("the page of the run opens", update.its_page(), state() + host("journalctl -b --no-pager -u ph-app | grep viewer | tail -3"))
-    planned = page.get("/api/automation")[1]
+    planned = page.get("/api/automation")[1].get("planned") or {}
     mine = [one for one in planned.get("messages", []) if one["message_id"] == "5" * 32]
     check("the planned message is this run's own, and waits", mine and mine[0]["own"] and mine[0]["state"] == "waiting", json.dumps(planned)[:400])
     check("so is the check of its backups", page.get("/api/automation/checks")[1].get("every_days") == 7, json.dumps(page.get("/api/automation/checks"))[:300])
