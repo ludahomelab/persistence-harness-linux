@@ -24,7 +24,7 @@ There are four kinds of proof here, and they are not worth the same:
 
 ### What passed in the real VM
 
-273 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
+362 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
 
 | Part | What was shown |
 |---|---|
@@ -32,7 +32,7 @@ There are four kinds of proof here, and they are not worth the same:
 | **A whole run** | Made and started on the page. The first request reached the model after 12 seconds. The AI used its shell with `sudo`, its desktop, the web and its notes, and paused. |
 | **Stop and start** | Stop with its computer, and on again with its files. Emergency stop in 3.8 seconds, with the AI's computer frozen, and on again. The second emergency program by itself. All of it on the page and on the console. |
 | **The model server goes away** | The run waited, and went on by itself when the server was back. |
-| **Its computer** | The AI installed a program with `apt` and restarted its computer, and its files were still there. A checkpoint was saved while it worked, and later the run and its computer went back to it. |
+| **Its computer** | The AI installed a program with `apt` and restarted its computer, and its files were still there. A checkpoint was saved while it worked, and later the run and its computer went back to it. Three more were saved of the stopped run, and the page went on reading the archive as it is. No program of the harness opened a database of a run as a plain file while it had it open, a power cut included. |
 | **Off and on** | A shutdown stops the run gently first, and took 5 seconds. After the start it goes on by itself. After a cut of the power too, with its files. A run that you stopped stays stopped. |
 | **Backups on a second disk** | A new disk was refused with the line that opens it to the harness, and could be chosen after that line. The run made its backup there. The disk was taken away, and the page said so. The run was then deleted for good with its folder, found in the backups, brought back, and still knew what the AI had noted. |
 | **The model's server on the internet** | A public website stood in for it: open to the AI before, closed by name while the run's settings named it as its model's server, open again after. Other websites stayed open. |
@@ -71,9 +71,9 @@ the protected storage of Windows. This version ran beside it in a Debian 13 VM o
 ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-windows.yml)). Each side invited the
 other once. The codes were the same, texts went both ways through a run on each side, one came while the VM's run was stopped, a pause on
 Windows was known in the VM, each side ended one connection, and a used invitation was refused. It was one PC and one home network, so it
-shows nothing about two homes, the internet or https between the two, and no real model wrote. 32 checks passed there.
+shows nothing about two homes, the internet or https between the two, and no real model wrote. 33 checks passed there.
 
-**As a unit:** 286 tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
+**As a unit:** 346 tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
 internet refused, and a pause at the daily limit. Finding and approving lessons was tested this way only.
 
 **What it needs, as measured:** the VM's disk held 3.6 GB after the installation. While a run works, the harness takes about 2.3 GB of memory (its search model is
