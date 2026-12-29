@@ -89,8 +89,9 @@ class Here:
     notes: str = ""
 
 
-def here(code: Path = paths.CODE) -> Here:
-    version = notes = ""
+def here(code: Path | None = None) -> Here:
+    """Of the installed program, or of the one in this folder."""
+    code, version, notes = code or paths.CODE, "", ""
     try:
         said = json.loads((code / "linux" / "release.json").read_text("utf-8"))
         if VERSION.fullmatch(said["version"]):
@@ -110,7 +111,7 @@ def is_newer(there: Release, now: Here) -> bool:
     return there.built > now.built and (not now.version or order(there.version) > order(now.version))
 
 
-def shown(windows: str, code: Path = paths.CODE) -> str:
+def shown(windows: str, code: Path | None = None) -> str:
     """The line on the page."""
     now = here(code)
     words = f"{now.version} for Linux" if now.version else "not known"
