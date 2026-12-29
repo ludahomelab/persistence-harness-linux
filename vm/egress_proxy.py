@@ -177,6 +177,8 @@ VPN_RANGES = [ipaddress.ip_network(n) for n in ("25.0.0.0/8", "100.64.0.0/10")]
 METHODS = {"CONNECT", "GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"}
 NEGOTIATE_TIMEOUT = 20
 CONNECT_TIMEOUT = 15
+OTHER_TIMEOUT = 5  # when the name has another address to try
+MOST_ADDRESSES = 3
 IDLE_TIMEOUT = 3600
 LET_GO_SECONDS = 60
 MAX_HEAD = 16384
@@ -1806,21 +1808,32 @@ class Proxy:
 
         if await capped(lambda: self.limiter.check(record["ip"], port)):
             return None
-        try:
-            self.log.write(record)
-        except OSError as e:
-            await refuse(503, 2, NO_CONNECTION, "refused",
-                         logged=f"refused: the connection log could not be written ({e.strerror})",
-                         category="for now")
-            return None
-        record["carried"] = True
-        self.limiter.take(record["ip"], port)
-        try:
-            upstream = await asyncio.wait_for(self.dial(checked[0], port), CONNECT_TIMEOUT)
-        except (OSError, asyncio.TimeoutError) as e:
-            await refuse(502, 5, failure_words(e), "failed",
-                         logged=f"could not connect: {e or type(e).__name__}")
-            return None
+        left = list(dict.fromkeys(checked))[:MOST_ADDRESSES]
+        while True:
+            try:
+                self.log.write(record)
+            except OSError as e:
+                await refuse(503, 2, NO_CONNECTION, "refused",
+                             logged=f"refused: the connection log could not be written ({e.strerror})",
+                             category="for now")
+                return None
+            record["carried"] = True
+            ip = left.pop(0)
+            self.limiter.take(ip, port)
+            try:
+                upstream = await asyncio.wait_for(self.dial(ip, port), OTHER_TIMEOUT if left else CONNECT_TIMEOUT)
+                break
+            except (OSError, asyncio.TimeoutError) as e:
+                logged = f"could not connect: {str(e) or type(e).__name__}"
+                if not self._may_try(left, port):
+                    await refuse(502, 5, failure_words(e), "failed", logged=logged)
+                    return None
+                # (each try stands in the log, and in the caps, as a connection of its own)
+                self.log.note({**record, "event": "failed", "reason": logged})
+                record.pop("carried")
+                record |= {"id": next(self.ids), "ip": left[0]}
+        if ip != addresses[0]:  # (the next connection begins with the one that answers)
+            addresses.sort(key=lambda one: one != ip)
 
         self.out[asyncio.current_task()].append(upstream[1])
 
@@ -1956,6 +1969,17 @@ class Proxy:
             self.refused_early(record, e.category, f"not allowed: {e}", host, port)
             writer.write(bytes([5, 2, 0, 1, 0, 0, 0, 0, 0, 0]))
             return None
+
+    def _may_try(self, left: list[str], port: int) -> bool:
+        """Whether the next address of a name may be tried now: as strict as for a first one."""
+        try:
+            if left:
+                self.switch.check()
+                self.rule.check(left[0], port)
+                self.limiter.check(left[0], port)
+            return bool(left)
+        except Exception:
+            return False
 
     async def dial(self, ip: str, port: int) -> tuple:
         """The connection out, from the main adapter."""

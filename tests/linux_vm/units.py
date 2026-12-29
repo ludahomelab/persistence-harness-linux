@@ -26,6 +26,7 @@ APPLY = (
     "test_strata_server",
     "test_training_data",
     "test_training_lessons",
+    "test_web_filter",
 )
 
 if __name__ == "__main__":
