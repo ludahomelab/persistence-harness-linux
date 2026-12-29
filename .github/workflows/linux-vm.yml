@@ -204,6 +204,7 @@ jobs:
         timeout-minutes: 15
         run: |
           for n in 1 2 3 4 5 6; do
+            if [ $n -gt 4 ]; then export VM_BUS=virtio; fi  # (that is another number for certain)
             VM_EXTRA=front python3 tests/linux_vm/vm.py again
             python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py number other' && break
             python3 tests/linux_vm/vm.py off
