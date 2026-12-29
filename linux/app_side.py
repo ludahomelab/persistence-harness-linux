@@ -2,6 +2,11 @@
 Windows are said not to be here, instead of failing half way."""
 
 from http import HTTPStatus
+from pathlib import Path
+
+from . import releases
+
+CODE = Path(__file__).resolve().parents[1]
 
 NO_DICTATION = (
     "Dictation is not in the Linux version: its speech program is made for Windows. Use the "
@@ -66,5 +71,11 @@ def stays(_name: str, _wanted: bool) -> None:
 
 def allowed(product: dict) -> dict:
     """The two ways to a cloud plan whose sign-in opens a window on the PC itself. A VM without
-    anybody in front of it cannot do that. The cloud by a key is not touched."""
-    return product | {"chatgpt_plan": False, "claude_code": False, "update_address": ""}
+    anybody in front of it cannot do that. The cloud by a key is not touched. The number is the Linux
+    version's own, and new ones are looked for in its own place (linux/updates_here.py)."""
+    return product | {
+        "chatgpt_plan": False,
+        "claude_code": False,
+        "update_address": releases.NEWEST,
+        "shown": releases.shown(product.get("version", "?"), CODE),
+    }

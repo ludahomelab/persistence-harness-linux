@@ -12,19 +12,21 @@ const UPDATE_WORDS = {
   loading: ({ version }) => [`Version ${version} is being downloaded`, ""],
   stopping: ({ run }) => [`${run || "The run"} is being stopped and saved`, "This can take a few minutes. Then the new version is installed."],
   installing: ({ version }) => [`Version ${version} is being installed`, "The program closes for a moment and opens again."],
+  done: ({ version, words }) => [`Version ${version} is installed`, words],                // (Linux only: there no window says it)
   failed: ({ version, words, run }) => [`Version ${version} was not installed`, [words, run && `If you try again, ${stopsFirst(run)}`].filter(Boolean).join(" ")],
 };
 
 // `now`: how it stands, or null. The run named here is the one a yes counts for, and no other.
 function updateNode(now, answer) {
-  const [title, words] = UPDATE_WORDS[now.state](now), asks = now.state === "offer" || now.state === "failed";
+  const [title, words] = UPDATE_WORDS[now.state](now), asks = now.state === "offer" || now.state === "failed", done = now.state === "done";
   const button = (text, act, main) => el("button", { type: "button", class: `small-button${main ? " primary" : ""}`, text, onclick: () => answer(act, now.run) });
   // (how far it is stands for the eye only: read out at each step it would never be quiet)
   return el("div", { class: "facts device-ask", role: "group", "aria-label": title }, el("div", {}, el("strong", { text: title }), words && el("div", { text: words }),
     now.state === "loading" && el("div", { class: "small muted", "aria-hidden": "true", text: `${now.percent} % of ${diskSize(now.bytes)}` }),
     now.state === "loading" && el("progress", { max: 100, value: now.percent, "aria-label": "Download of the new version" }),
-    asks && now.notes && el("details", {}, el("summary", { text: "What is new" }), el("div", { class: "small notes", text: now.notes }))),
-  asks && el("div", { class: "row" }, button(now.state === "offer" ? "Later" : "Close", "later"), button(now.state === "offer" ? "Update now" : "Try again", "now", true)));
+    (asks || done) && now.notes && el("details", {}, el("summary", { text: "What is new" }), el("div", { class: "small notes", text: now.notes }))),
+  asks && el("div", { class: "row" }, button(now.state === "offer" ? "Later" : "Close", "later"), button(now.state === "offer" ? "Update now" : "Try again", "now", true)),
+  done && el("div", { class: "row" }, button("Close", "later")));
 }
 
 // While the program is away for the installing nothing is heard, and the last words stay.

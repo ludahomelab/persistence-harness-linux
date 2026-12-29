@@ -1,0 +1,16 @@
+# Puts a new version of the harness in, after "Update now" on the page (linux/updater.py). It is root,
+# because the program belongs to root, and it takes no word from whoever asks. It does not belong to
+# the harness's own services: it stops and starts them.
+[Unit]
+Description=Persistence Harness: an update of the harness
+After=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /opt/persistence-harness/linux/updater.py serve
+# (whatever ended it, what is half done is undone)
+ExecStopPost=/usr/bin/python3 -I /opt/persistence-harness/linux/updater.py recover
+Restart=no
+TimeoutStartSec=infinity
+TimeoutStopSec=600
+UMask=0022
+PrivateTmp=yes

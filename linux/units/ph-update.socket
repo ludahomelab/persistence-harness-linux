@@ -1,0 +1,14 @@
+# Where the page's program asks for an update of the harness: by connecting here, and by nothing else
+# (linux/updater.py). The AI's box has no such place, and the web filter's service is kept from it.
+[Unit]
+Description=Persistence Harness: where an update is asked for
+
+[Socket]
+ListenStream=/run/persistence-harness-update/ask.sock
+SocketUser=root
+SocketGroup=persistence
+SocketMode=0660
+DirectoryMode=0755
+
+[Install]
+WantedBy=sockets.target

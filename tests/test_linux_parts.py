@@ -13,7 +13,7 @@ from unittest import mock
 
 LINUX = sys.platform == "linux"
 if LINUX:
-    from linux import again, app_side, cli, neighbours, private, rootd, signing, words
+    from linux import again, app_side, cli, neighbours, private, releases, rootd, signing, words
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -243,7 +243,7 @@ class NotHere(unittest.TestCase):
         self.assertEqual(int(told.answer("GET", "/api/dictation")[0]), 404)
         self.assertEqual(int(told.answer("POST", "/api/dictation/add", {})[0]), 409)
         product = app_side.allowed({"name": "x", "chatgpt_plan": True, "claude_code": True, "update_address": "y"})
-        self.assertEqual((product["chatgpt_plan"], product["claude_code"], product["update_address"]), (False, False, ""))
+        self.assertEqual((product["chatgpt_plan"], product["claude_code"], product["update_address"]), (False, False, releases.NEWEST))
 
     def test_the_command_asks_for_sudo(self):
         with mock.patch.object(cli.os, "geteuid", lambda: 1000), mock.patch.object(cli.sys, "stderr"):

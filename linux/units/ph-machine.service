@@ -19,6 +19,8 @@ UMask=0077
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/persistence-harness
+# (the web filter has no business where an update is asked for)
+InaccessiblePaths=-/run/persistence-harness-update
 ProtectHome=yes
 PrivateTmp=no
 ProtectKernelTunables=yes

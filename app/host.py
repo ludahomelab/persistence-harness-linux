@@ -72,7 +72,7 @@ from .setup import Setup, adding
 
 LINUX = sys.platform == "linux"
 if LINUX:  # (docs/FROM-WINDOWS.md says what is different there, and why)
-    from linux import again, app_side
+    from linux import again, app_side, updates_here
     from linux.app_side import Setup
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,6 +190,8 @@ class Host:
         looks = bool(self.product.get("update_address")) and sys.platform == "win32"
         self.updates = updates.Updates(looks, self._run_at_work, self._look_now_please)
         self.updates.window = lambda: time.monotonic() - self._heard < HOLD_SECONDS * 2
+        if LINUX:  # (there is no window: this program looks, and root's own service installs)
+            self.updates = updates_here.Updates(data, self._run_at_work, _say)
         self._wake = threading.Event()
         self._look_now = threading.Event()
         self._done, self._code = False, 0
@@ -422,6 +424,7 @@ class Host:
         self.remote.restore()
         if LINUX:
             again.begin(own.settings(self.data), _say)
+            self.updates.begin()
         threading.Thread(target=self._watch, daemon=True).start()
         while not self._done:
             self._wake.clear()

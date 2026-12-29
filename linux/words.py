@@ -25,9 +25,17 @@ SENTENCES = (
      'onclick: () => addOrRepair((words, problem) => say(words, problem)) })', 'el("span", { id: "app-add", class: "small muted", text: "in the VM\'s console" })'),
     ("This version does not look for new ones by itself. They are on the page of the project.",
      "This version does not look for new ones by itself. The setup guide says how to put in a newer one."),
-    ("https://github.com/bricehoehn/persistence-harness/releases", "https://github.com/ludahomelab/persistence-harness-linux"),
+    ("https://github.com/bricehoehn/persistence-harness/releases", "https://github.com/ludahomelab/persistence-harness-linux/releases"),
     ('text: "Quit the program" }), infoButton("quitting", "Stops the run with its computer, then closes the program. Closing the window does that too when nothing works. When something works, it asks.")',
      'text: "Restart the program" }), infoButton("restarting", "Stops the run with its computer, then starts the program behind this page again. To turn everything off, shut the VM down in Proxmox.")'),
+    # a new version (linux/updates_here.py)
+    ("When you open the window, and once a day while the program is open, it asks the project's page at GitHub which version is the newest. It sends nothing about you, your PC or your runs. GitHub sees your internet address, as every website does. Nothing is installed without your yes.",
+     "Once a day it asks this version's page at GitHub which version is the newest. It sends nothing about you, the VM or your runs. GitHub sees your internet address, as every website does. Nothing is installed without your yes."),
+    ("A new version is downloaded and installed when you press Update now. A run that works is stopped and saved first. The program closes for a moment and opens again. Your runs, models and settings stay. If it fails, the version you have goes on.",
+     "A new version is downloaded, checked and installed when you press Update now. A run that works is stopped and saved first, and goes on by itself afterwards. Your runs, models and settings stay. If the new version does not work here, the one you have comes back by itself."),
+    ("is stopped and saved first. You start it again yourself afterwards.", "goes on while the new version is loaded and checked. Then it is stopped and saved, and it goes on by itself afterwards."),
+    ('loading: ({ version }) => [`Version ${version} is being downloaded`, ""]',
+     'loading: ({ version }) => [`Version ${version} is being downloaded and checked`, "A run goes on meanwhile. Making it ready can take a few minutes after the download."]'),
     # what works without the page
     ("On the PC, “Stop the run” and “Emergency stop” at the program's icon beside the clock work without this page. Emergency stop is in the Start menu too.",
      "In the VM's console, “sudo persistence-harness stop” and “sudo persistence-harness emergency-stop” work without this page."),

@@ -1,0 +1,17 @@
+# After a power cut or a restart in the middle of an update: the version from before is put back,
+# before anything of the harness starts. On every other start there is nothing to do for it.
+[Unit]
+Description=Persistence Harness: puts right what a broken-off update left
+ConditionPathExists=|/var/lib/persistence-harness-update/journal.json
+ConditionPathExists=|/var/lib/persistence-harness-update/busy
+After=local-fs.target
+Before=ph-root.service ph-app.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /opt/persistence-harness/linux/updater.py recover --boot
+TimeoutStartSec=900
+UMask=0022
+
+[Install]
+WantedBy=multi-user.target

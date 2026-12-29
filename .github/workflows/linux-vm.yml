@@ -5,15 +5,16 @@ name: Linux VM
 
 on:
   workflow_dispatch:
+  workflow_call:  # (by release.yml, for a commit that is to be a release)
   push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**.md', 'tests/two_vms/**', '.github/workflows/two-vms.yml']
+    branches: [main, updates]
+    paths-ignore: ['docs/**', '**.md', 'tests/two_vms/**', '.github/workflows/two-vms.yml', 'linux/release.json', '.github/workflows/release.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-vm-${{ github.ref }}
+  group: linux-vm-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -239,4 +240,86 @@ jobs:
         if: always()
         with:
           name: link
+          path: out
+
+  # The version from before (OLD, installed from a clone as the guide says), then this one by the three lines of the guide,
+  # and then new ones by a click on the page: made-up releases from a made-up GitHub beside the VM (tests/linux_vm/github.py).
+  update:
+    name: update
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      VM_WORK: /mnt/vm
+      OLD: "9dfa407"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/debian-vm
+      - name: A made-up GitHub and a made-up model server, outside the VM
+        run: |
+          python3 tests/linux_vm/github.py make /tmp/github
+          sudo nohup python3 tests/linux_vm/github.py serve /tmp/github > /tmp/github.log 2>&1 &
+          nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
+          sleep 3
+          python3 tests/linux_vm/vm.py put /tmp/github/github.crt /usr/local/share/ca-certificates/
+          python3 tests/linux_vm/vm.py run 'update-ca-certificates -v | tail -2; echo 10.0.2.2 github.com >> /etc/hosts'
+      - name: Install the version from before, from a clone
+        run: |
+          git branch -f to-be-tested HEAD
+          git bundle create /tmp/all.bundle to-be-tested
+          git archive --format=tar.gz -o /tmp/source.tgz HEAD
+          python3 tests/linux_vm/vm.py put /tmp/all.bundle /var/tmp/
+          python3 tests/linux_vm/vm.py put /tmp/source.tgz /root/
+          python3 tests/linux_vm/vm.py run "chmod 644 /var/tmp/all.bundle; mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz; id owner || useradd -m owner; apt-get install -y -q git >/dev/null
+            cd /home/owner && runuser -u owner -- git clone -q -b to-be-tested /var/tmp/all.bundle persistence-harness-linux && cd persistence-harness-linux
+            runuser -u owner -- git reset -q --hard $OLD && ./install.sh"
+      - name: A run made by the version from before
+        id: old
+        timeout-minutes: 12
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/update.py old'
+      - name: The three lines of the guide
+        run: python3 tests/linux_vm/vm.py run 'cd /home/owner/persistence-harness-linux && runuser -u owner -- git pull -q && time ./install.sh'
+      - name: The number, the notice, and the run
+        id: hand
+        timeout-minutes: 15
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/update.py by-hand'
+      - name: What must not lead to an update
+        id: refused
+        timeout-minutes: 40
+        if: ${{ !cancelled() && steps.hand.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/update.py refused'
+      - name: Two new versions that do not work here
+        id: undone
+        timeout-minutes: 30
+        if: ${{ !cancelled() && steps.hand.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/update.py undone'
+      - name: The power is cut in the middle of an update
+        id: cut
+        timeout-minutes: 25
+        if: ${{ !cancelled() && steps.hand.outcome != 'skipped' }}
+        run: |
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/update.py middle'
+          python3 tests/linux_vm/vm.py cut
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/update.py after-cut'
+      - name: Two good ones, the first from another computer
+        id: good
+        timeout-minutes: 45
+        if: ${{ !cancelled() && steps.hand.outcome != 'skipped' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/update.py good'
+      - name: What it looked like
+        if: always()
+        run: |
+          mkdir -p out
+          tail -60 /tmp/github.log || true
+          python3 tests/linux_vm/vm.py run 'journalctl --no-pager > /root/journal.txt; mkdir -p /root/stage1; cp /root/journal.txt /var/lib/persistence-harness/machine/logs/*.log /root/stage1/ 2>/dev/null; true' || true
+          python3 tests/linux_vm/vm.py get /root/stage1 out/ || true
+          cp /mnt/vm/serial.log out/ || true
+          for f in out/stage1/*.png; do echo "PICTURE $f"; python3 tests/linux_vm/vm.py small "$f" | base64 -w0; echo; done || true
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: update
           path: out

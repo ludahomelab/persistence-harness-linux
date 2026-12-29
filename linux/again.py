@@ -28,6 +28,9 @@ FILE = paths.DATA / "host" / "at-work.json"
 SWITCH = "continue_after_restart"
 NETWORK_SECONDS = 60
 SHUTDOWN_SECONDS = 260
+UPDATE = "update"
+GENTLE_SECONDS = 900  # (the harness itself lets a reply or a tool finish for two minutes, then saves)
+SHOWS_ITSELF_SECONDS = 1200
 
 
 def _write(said: dict) -> None:
@@ -90,7 +93,7 @@ def go_on(settings: dict, say) -> subprocess.Popen | None:
     if now is None or now != said["counts"]:
         say("the run that was at work was stopped since, so it stays stopped")
         return None
-    if not wanted(settings):
+    if not wanted(settings) and said.get("by") != UPDATE:
         say("the run that was at work is not started again: that is switched off")
         return None
     say("the run that was at work when the VM went off is started again")
@@ -100,6 +103,35 @@ def go_on(settings: dict, say) -> subprocess.Popen | None:
             [sys.executable, "-m", "linux.start", "--life", str(life), "--window-generation", now],
             cwd=HERE, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
         )  # fmt: skip
+
+
+def stop_for_update(say) -> str:
+    """The run at work and its computer are stopped as "Stop" on the page does it, but never by force: when the run
+    does not end, the update waits for another day. It is noted to go on. Why not, or nothing."""
+    if (said := _read()) is None:
+        return "The run that works was not started in the usual way. Stop it on the page first."
+    life = Path(said["life"])
+    s, before = life_settings(life), _counts(life)
+    owner = [sys.executable, "-m", "harness.owner", "--life", str(life), "stop"]
+    say("An update: the run is asked to stop gently")
+    if subprocess.run([*owner, "--request-only"], cwd=HERE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False).returncode:
+        return "The run could not be asked to stop."
+    until = time.monotonic() + GENTLE_SECONDS
+    while harness_running(s.lock_path):
+        if time.monotonic() > until:
+            return "The run was asked to stop, and it has not ended yet. It was not ended by force."
+        time.sleep(1)
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        subprocess.run([*owner, "--with-machine"], cwd=HERE, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       timeout=SHUTDOWN_SECONDS, check=False)  # fmt: skip
+    until = time.monotonic() + 10
+    while harness_running(s.lock_path) and time.monotonic() < until:
+        time.sleep(0.2)
+    time.sleep(1)  # (its start takes its own note away in this moment)
+    # (what somebody had stopped before this stays stopped)
+    if before == said["counts"] and (now := _counts(life)) is not None:
+        _write({"life": str(life), "counts": now, "by": UPDATE})
+    return ""
 
 
 def shutdown() -> int:
@@ -149,6 +181,9 @@ def _being_started() -> bool:
 
 
 def _soon(settings: dict, say) -> None:
+    until = time.monotonic() + SHOWS_ITSELF_SECONDS
+    while paths.UPDATE_JOURNAL.exists() and time.monotonic() < until:  # (a new version first has to show itself)
+        time.sleep(0.5)
     until = time.monotonic() + NETWORK_SECONDS
     while not _has_a_way() and time.monotonic() < until:
         time.sleep(0.5)

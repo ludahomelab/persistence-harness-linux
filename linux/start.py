@@ -14,7 +14,7 @@ from pathlib import Path
 
 from harness import place, startwindow
 
-from . import again
+from . import again, paths
 
 HERE = Path(__file__).resolve().parents[1]
 MOVED, ALL_STOPPED = "moved", "all-stopped"
@@ -69,6 +69,9 @@ def main(argv: list[str] | None = None) -> int:
     given = parser.parse_args(argv)
     if not given.life.is_absolute():
         say("The run's folder needs its full path.")
+        return 1
+    if paths.UPDATE_JOURNAL.exists():
+        say("The harness is being updated at this moment, so the run was not started. Try again in a few minutes.")
         return 1
     if (began := counts(given.life)) is None:
         return 1

@@ -1,19 +1,30 @@
-"""Set up Persistence Harness on this Debian 13 machine. Run by install.sh, as root.
+"""Set up Persistence Harness on this Debian 13 machine, or put a new version in. Run by install.sh, as root.
 
 It can be run again at any time: what is there and right stays, the program itself is replaced by the
-copy this is run from, and no run, key or disk is ever touched. Every step says what it does."""
+copy this is run from, and no run, key or disk is ever touched. Every step says what it does.
+
+Over a version that is there, everything is made ready first, beside it. Then both change places, and when the new one
+does not show its page, or anything else goes wrong, the one before comes back (linux/transaction.py). An update from
+the page (linux/updater.py) runs this same file of the new version, with --update: then it installs only what is
+missing in Debian, never builds the AI's system, writes nothing into the harness's own folders as root, and waits
+until the run was stopped."""
 
 import argparse
+import contextlib
 import grp
+import json
 import os
 import pwd
 import shutil
+import signal
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from linux import build_box, paths  # noqa: E402
+from linux import build_box, cli, paths, releases, transaction  # noqa: E402
 
 SOURCE = Path(__file__).resolve().parents[1]
 UNITS = SOURCE / "linux" / "units"
@@ -35,6 +46,10 @@ GRUB_SERIAL_COMMAND="serial --speed=115200 --unit=0 --word=8 --parity=no --stop=
 # Not for Linux, or Debian has it anyway.
 NOT_NEEDED = ("colorama", "win32_setctime")
 NOT_COPIED = shutil.ignore_patterns(".git", ".claude", "__pycache__", "*.pyc", ".github", "*.zip")
+APT = ("apt-get", "-o", "DPkg::Lock::Timeout=300", "-q")
+FOLDERS = "run run/screens run/view logs logs/egress disk disks".split()
+VENV_ROOM, ROOM = 900 * 2**20, 500 * 2**20
+STOP_SECONDS = 1500  # (the page's program gives up earlier, linux/updates_here.py)
 
 
 class InstallError(Exception):
@@ -42,7 +57,8 @@ class InstallError(Exception):
 
 
 def say(words: str) -> None:
-    print(words, flush=True)
+    with contextlib.suppress(OSError):  # (a console that was closed is no reason to break off)
+        print(words, flush=True)
 
 
 def tool(*argv, **more) -> str:
@@ -66,18 +82,26 @@ def check() -> None:
         raise InstallError("This needs Debian's normal way of grouping processes (cgroup 2).")
 
 
-def apt() -> None:
+def installed(package: str) -> bool:
+    there = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status}", package], capture_output=True, text=True, check=False)
+    return there.stdout.strip() == "installed"
+
+
+def apt(update: bool = False) -> None:
+    """An update from the page leaves Debian's own updates to the owner."""
+    wanted = [name for name in PACKAGES if not update or not installed(name)]
+    if not wanted:
+        return
     say("Installing the Debian packages it needs ...")
     env = {"DEBIAN_FRONTEND": "noninteractive"}
-    tool("apt-get", "update", "-q", env=env)
-    tool("apt-get", "install", "-y", "-q", "--no-install-recommends", *PACKAGES, env=env)
+    tool(*APT, "update", env=env)
+    tool(*APT, "install", "-y", "--no-install-recommends", *wanted, env=env)
 
 
 def screen_of_its_own() -> None:
     """Nothing in this VM may share the owner's clipboard with the AI's screen, or change its size. Debian's
     installer can add that package by itself when it sees Proxmox's SPICE display."""
-    there = subprocess.run(["dpkg-query", "-W", "-f=${db:Status-Status}", "spice-vdagent"], capture_output=True, text=True, check=False)
-    if there.stdout.strip() == "installed":
+    if installed("spice-vdagent"):
         say("Taking out spice-vdagent, which would share your clipboard with the AI ...")
         tool("apt-get", "purge", "-y", "-q", "spice-vdagent", env={"DEBIAN_FRONTEND": "noninteractive"})
     # (what the AI deletes goes back to Proxmox's storage, once a week, by Debian's own timer)
@@ -111,65 +135,112 @@ def which_build(file: Path) -> None:
     file.write_text(text[: text.index("$Format:")] + said, "utf-8")
 
 
+def not_older(given) -> None:
+    """A folder that was not brought up to date (`git pull`) must not take a newer version away."""
+    here, there = releases.here(transaction.NEW_CODE), releases.here(paths.CODE)
+    if here.built and there.built and here.built < there.built and not given.older:
+        raise InstallError("The program in this folder is older than the one that is installed. Type  git pull  first, then "
+                           "this again. To go back on purpose:  sudo ./install.sh --older")  # fmt: skip
+
+
+def room(need: int) -> None:
+    free = shutil.disk_usage(paths.CODE.parent).free
+    if free < need:
+        raise InstallError(f"There is not enough free space on the VM's disk: {need / 1e9:.1f} GB are needed, "
+                           f"and {free / 1e9:.1f} GB are free")  # fmt: skip
+
+
 def code() -> None:
-    """The program goes where only root can change it: whole, or as it was."""
-    if SOURCE == paths.CODE:
-        return
+    """The program goes where only root can change it. First beside the one that is there."""
     say(f"Copying the program to {paths.CODE} ...")
-    new, old = paths.CODE.with_name(paths.CODE.name + ".new"), paths.CODE.with_name(paths.CODE.name + ".old")
+    new = transaction.NEW_CODE
     shutil.rmtree(new, ignore_errors=True)
     shutil.copytree(SOURCE, new, ignore=NOT_COPIED)
     which_build(new / "BUILD.txt")
-    for folder, names, files in os.walk(new):
+    (new / "place-pointer.txt").write_text(f"{paths.DATA / 'place.txt'}\n")
+    for folder, _names, files in os.walk(new):
         os.chown(folder, 0, 0)
         os.chmod(folder, 0o755)
         for name in files:
             file = Path(folder, name)
             os.chown(file, 0, 0)
             os.chmod(file, 0o755 if os.access(file, os.X_OK) else 0o644)
-    shutil.rmtree(old, ignore_errors=True)
-    if paths.CODE.exists():
-        paths.CODE.rename(old)
-    new.rename(paths.CODE)
-    shutil.rmtree(old, ignore_errors=True)
     # (made ready here, because the harness's account may not write there)
-    tool(paths.VENV / "bin" / "python", "-m", "compileall", "-q", "-j", "0", paths.CODE, ok=(0, 1))
+    tool("/usr/bin/python3", "-m", "compileall", "-q", "-j", "0", "-s", new, "-p", paths.CODE, new, ok=(0, 1))
+
+
+LOOK = """import sys
+from importlib.metadata import PackageNotFoundError, version
+for line in sys.stdin:
+    name, _, wanted = line.strip().partition("==")
+    try:
+        if version(name) != wanted: sys.exit(1)
+    except PackageNotFoundError:
+        sys.exit(1)
+"""
+
+
+def wanted_packages() -> list[str]:
+    return [line.strip() for line in (SOURCE / "requirements.txt").read_text().splitlines()
+            if line.strip() and not line.startswith("#") and not line.startswith(NOT_NEEDED)]  # fmt: skip
+
+
+def packages_are_right() -> bool:
+    python = paths.VENV / "bin" / "python"
+    if not python.exists():
+        return False
+    done = subprocess.run([python, "-I", "-B", "-c", LOOK], input="\n".join(wanted_packages()), text=True, capture_output=True, check=False)
+    return done.returncode == 0
 
 
 def python() -> None:
-    """The harness's Python packages, in a folder of their own that only root can change."""
+    """The harness's Python packages, in a folder of their own that only root can change. When another version of one is
+    needed, all of them are loaded anew beside those that are there."""
+    new = transaction.NEW_VENV
+    shutil.rmtree(new, ignore_errors=True)
+    if packages_are_right():
+        return
     say("Loading the harness's Python packages ...")
-    if not (paths.VENV / "bin" / "python").exists():
-        tool("/usr/bin/python3", "-m", "venv", paths.VENV)
-    wanted = [line for line in (SOURCE / "requirements.txt").read_text().splitlines()
-              if line.strip() and not line.startswith("#") and not line.startswith(NOT_NEEDED)]  # fmt: skip
-    listed = paths.VENV / "requirements.txt"
-    listed.write_text("\n".join(wanted) + "\n")
-    pip = [paths.VENV / "bin" / "python", "-m", "pip", "--disable-pip-version-check", "--no-input"]
+    if paths.VENV.exists():
+        room(VENV_ROOM)
+    tool("/usr/bin/python3", "-m", "venv", new)
+    listed = new / "requirements.txt"
+    listed.write_text("\n".join(wanted_packages()) + "\n")
+    pip = [new / "bin" / "python", "-m", "pip", "--disable-pip-version-check", "--no-input"]
     tool(*pip, "install", "--quiet", "--no-cache-dir", "--only-binary=:all:", "--requirement", listed)
 
 
-def as_harness(*words) -> None:
+def as_harness(*words, code: Path = paths.CODE) -> None:
+    """One of the program's own parts, as its account."""
     who = pwd.getpwnam(paths.HARNESS)
     env = {"HOME": who.pw_dir, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
-    done = subprocess.run([paths.VENV / "bin" / "python", "-B", "-m", *words], cwd=paths.CODE, env=env,
+    venv = transaction.NEW_VENV if code != paths.CODE and transaction.NEW_VENV.exists() else paths.VENV
+    done = subprocess.run([venv / "bin" / "python", "-B", "-m", *words], cwd=code, env=env,
                           user=who.pw_uid, group=who.pw_gid, extra_groups=[], umask=0o077, check=False)  # fmt: skip
     if done.returncode:
         raise InstallError(f"{words[0]} ended with {done.returncode}")
 
 
+PLACES = """import os, pathlib, sys
+machine, data, text, *folders = sys.argv[1:]
+os.umask(0o077)
+for folder in (machine, *(f"{machine}/{name}" for name in folders), data):
+    pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
+file = pathlib.Path(data, "place.txt")
+if not file.is_file():
+    file.write_text(text)
+"""
+
+
 def places() -> None:
-    """Where everything is, in the harness's own form (harness/place.py)."""
-    who, file = pwd.getpwnam(paths.HARNESS), paths.DATA / "place.txt"
-    paths.DATA.mkdir(exist_ok=True)
-    os.chown(paths.DATA, who.pw_uid, who.pw_gid)
-    os.chmod(paths.DATA, 0o700)
-    if not file.is_file():
-        file.write_text(f"machine={paths.MACHINE}\nssh port={SSH_PORT}\nmachine name=debian\nengine=\nmodel=\n"
-                        f"embedding={paths.HOME}/models/search\n")  # fmt: skip
-        os.chown(file, who.pw_uid, who.pw_gid)
-        os.chmod(file, 0o600)
-    (paths.CODE / "place-pointer.txt").write_text(f"{file}\n")
+    """The harness's own folders, and where everything is, in its own form (harness/place.py). Made by its account:
+    root writes nothing where another account could have put a link."""
+    text = (f"machine={paths.MACHINE}\nssh port={SSH_PORT}\nmachine name=debian\nengine=\nmodel=\n"
+            f"embedding={paths.HOME}/models/search\n")  # fmt: skip
+    done = transaction.as_harness("/usr/bin/python3", "-I", "-c", PLACES, paths.MACHINE, paths.DATA, text, *FOLDERS, code=Path("/"))
+    if done.returncode:
+        raise InstallError(f"The harness's folders could not be made: {done.stderr.strip()[-300:]}")
 
 
 def owners() -> list[str]:
@@ -222,15 +293,6 @@ def command() -> None:
     os.chmod(COMMAND, 0o755)
 
 
-def machine_folder() -> None:
-    who = pwd.getpwnam(paths.HARNESS)
-    for name in ("", "run", "run/screens", "run/view", "logs", "logs/egress", "disk", "disks"):
-        folder = paths.MACHINE / name
-        folder.mkdir(parents=True, exist_ok=True)
-        os.chown(folder, who.pw_uid, who.pw_gid)
-        os.chmod(folder, 0o700)
-
-
 def give(folder: Path) -> None:
     who = pwd.getpwnam(paths.HARNESS)
     for at, _names, files in os.walk(folder):
@@ -258,10 +320,125 @@ def services() -> None:
     tool("systemctl", "daemon-reload")
 
 
-def still_at_work() -> bool:
-    """Whether a program of a run is at work now."""
-    done = subprocess.run(["pgrep", "-u", paths.HARNESS, "-f", "harness[.](run|supervise)"], capture_output=True, check=False)
-    return done.returncode == 0
+class Wish:
+    """The page's program at the other end: as long as it holds the line, the update is wanted."""
+
+    def __init__(self, number: int):
+        self._line = socket.socket(fileno=number)
+        self._line.setblocking(False)
+
+    def __bool__(self) -> bool:
+        with contextlib.suppress(OSError):
+            while said := self._line.recv(4096):
+                del said  # (nothing that it says is ever looked at)
+            return False
+        return True
+
+
+def rest(version: str, wish: Wish) -> None:
+    """The page's program stops the run, gently, and this only looks. Nothing is ended here."""
+    transaction.tell("stopping", version)
+    until = time.monotonic() + STOP_SECONDS
+    while why := transaction.at_work():
+        if not wish:
+            raise InstallError("The update was called off before anything was changed")
+        if time.monotonic() > until:
+            raise InstallError(f"{why} still, so nothing was changed")
+        time.sleep(1)
+    if not wish:
+        raise InstallError("The update was called off before anything was changed")
+
+
+def prepare(given) -> None:
+    """All that takes long or can fail for want of a connection. What is there works on meanwhile."""
+    apt(given.update)
+    screen_of_its_own()
+    if not given.update:
+        owner(given.owner)
+    account(paths.HARNESS, paths.HOME)
+    account(paths.SCREEN_USER, Path("/var/lib/persistence-screen"), "video,input,tty")
+    if paths.CODE.exists():
+        room(ROOM)
+    code()
+    if paths.CODE.exists():
+        not_older(given)
+    python()
+    consoles()
+
+
+def put_in(given) -> None:
+    """The parts of the program outside its own folder."""
+    places()
+    services()
+    command()
+    if not given.update:
+        there = (paths.MACHINE / "disks" / "clean.qcow2").exists()
+        build_box.build(paths.MACHINE, SSH_PORT, size_gb=given.ai_disk_gb, admin=not given.ai_without_admin, say=say)
+        if not there:
+            give(paths.MACHINE)
+
+
+def begin_services(with_the_vm: bool = True) -> None:
+    tool("systemctl", "enable", "--quiet", paths.ROOT_UNIT, paths.RECOVER_UNIT, *([paths.APP_UNIT] if with_the_vm else []))
+    tool("systemctl", "enable", "--quiet", "--now", paths.UPDATE_SOCKET_UNIT)
+    tool("systemctl", "restart", paths.ROOT_UNIT)
+    tool("systemctl", "restart", paths.APP_UNIT)
+
+
+def first_time(given) -> None:
+    prepare(given)
+    if transaction.NEW_VENV.exists():
+        shutil.rmtree(paths.VENV, ignore_errors=True)
+        transaction.NEW_VENV.rename(paths.VENV)
+    transaction.NEW_CODE.rename(paths.CODE)
+    put_in(given)
+    say("Loading the small model that searches a run's archive (1.3 GB) ...")
+    as_harness("linux.search_model")
+    as_harness("linux.first")
+    begin_services()
+
+
+def over(given) -> None:
+    """A version is there. Until `transaction.begin` nothing of it changes, and after it nothing of it is lost."""
+    if given.update and not all(path.exists() for path in (paths.VENV, paths.MACHINE / "disks" / "clean.qcow2", paths.DATA / "place.txt")):
+        raise InstallError("Something of the installation is missing, so this needs the installer in the VM's console")
+    prepare(given)
+    here = releases.here(transaction.NEW_CODE)
+    if not given.update:
+        places()
+    as_harness("linux.search_model", code=transaction.NEW_CODE)
+    if given.update:
+        with contextlib.suppress(ValueError, KeyError):
+            room(ROOM + json.loads(transaction.data("size", transaction.open_run()).stdout)["must"])
+        rest(here.version, Wish(given.wish))
+    elif why := transaction.at_work():
+        raise InstallError(f"{why}. Stop the run on its page first, then run this again.")
+    was_up = tool("systemctl", "is-active", paths.APP_UNIT, ok=(0, 3, 4)).strip() == "active"
+    with_the_vm = tool("systemctl", "is-enabled", paths.APP_UNIT, ok=range(5)).strip() != "disabled"
+    was_well = was_up and not transaction.shows_itself(cli.page, 8)
+    transaction.tell("installing", here.version)
+    say("The program from before is stopped for a moment ...")
+    try:
+        if was_up:
+            tool("systemctl", "stop", paths.APP_UNIT)
+        transaction.begin(here.version, must_copy=given.update, say=say)
+        put_in(given)
+        as_harness("linux.first")
+        begin_services(with_the_vm)
+        say("Looking whether its page opens ...")
+        if (why := transaction.shows_itself(cli.page)) and was_well:
+            raise InstallError(f"The new version did not show its page here ({why})")
+        if why:
+            say(f"The page is not in order, as before: {why}")
+        transaction.done(here.version, "Your runs and settings are as they were.")
+    except BaseException:
+        for one in (signal.SIGTERM, signal.SIGINT):
+            signal.signal(one, signal.SIG_IGN)
+        undone = paths.UPDATE_JOURNAL.exists()
+        transaction.undo(say)
+        if undone or was_up:
+            transaction.start_services()
+        raise
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -271,43 +448,31 @@ def main(argv: list[str] | None = None) -> int:
                         help="the AI gets no administrator rights in its own box")  # fmt: skip
     parser.add_argument("--owner", default="", metavar="NAME",
                         help="your own account for the VM's consoles, if Debian's installer made none")  # fmt: skip
+    parser.add_argument("--older", action="store_true", help="put in this version although a newer one is there")
+    parser.add_argument("--update", action="store_true", help=argparse.SUPPRESS)  # (linux/updater.py)
+    parser.add_argument("--wish", type=int, default=-1, help=argparse.SUPPRESS)
     given = parser.parse_args(argv)
-    running, before = False, (paths.DATA / "storage" / "registry" / "run-selection.db").exists()
+    there = paths.CODE.exists()
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # (the console may be closed)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
         check()
-        apt()
-        screen_of_its_own()
-        owner(given.owner)
-        account(paths.HARNESS, paths.HOME)
-        account(paths.SCREEN_USER, Path("/var/lib/persistence-screen"), "video,input,tty")
-        running = tool("systemctl", "is-active", paths.APP_UNIT, ok=(0, 3, 4)).strip() == "active"
-        if paths.CODE.exists() and still_at_work():
-            raise InstallError("A run is at work. Stop it on its page first, then run this again.")
-        if running:
-            tool("systemctl", "stop", paths.APP_UNIT)
-        python()  # (before the program: when this fails, the version from before is still whole)
-        code()
-        machine_folder()
-        services()
-        places()
-        command()
-        consoles()
-        build_box.build(paths.MACHINE, SSH_PORT, size_gb=given.ai_disk_gb,
-                        admin=not given.ai_without_admin, say=say)  # fmt: skip
-        give(paths.MACHINE)
-        say("Loading the small model that searches a run's archive (1.3 GB) ...")
-        as_harness("linux.search_model")
-        as_harness("linux.first")
-        tool("systemctl", "enable", paths.ROOT_UNIT, paths.APP_UNIT)
-        tool("systemctl", "restart", paths.ROOT_UNIT)
-        tool("systemctl", "restart", paths.APP_UNIT)
-    except (InstallError, build_box.BuildError, OSError) as error:
-        print(f"\nNot finished: {error}", file=sys.stderr)
-        if running:  # an update: the page is to be there again, with whichever version is in place
-            subprocess.run(["systemctl", "start", paths.APP_UNIT], check=False)
+        with contextlib.nullcontext() if given.update else transaction.alone():  # (the updater holds it already)
+            if not given.update:
+                transaction.recover(say)
+                transaction.write(transaction.BUSY, {})
+            try:
+                over(given) if there else first_time(given)
+            finally:
+                if not given.update:
+                    transaction.tell("")
+                    transaction.clean()
+    except (InstallError, build_box.BuildError, transaction.TransactionError, OSError, subprocess.SubprocessError) as error:
+        with contextlib.suppress(OSError):
+            print(f"\nNot finished: {error}", file=sys.stderr, flush=True)
         return 1
     say("")
-    if before:
+    if there:
         say("Done. Your runs and settings are as they were. Load the page again on your devices.")
         return 0
     say("Done. Next, let your other computers in:")

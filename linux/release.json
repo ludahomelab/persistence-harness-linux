@@ -1,0 +1,4 @@
+{
+ "version": "1.2.1-1",
+ "notes": "- The page says when a new version is out, and one click installs it. The run is stopped first and goes on afterwards.\n- If a new version does not work here, the one before comes back by itself.\n- The Linux version has a number of its own, and the page shows it with its build."
+}

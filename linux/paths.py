@@ -25,10 +25,22 @@ HARNESS = "persistence"                          # the account the harness runs 
 SCREEN_USER = "persistence-screen"               # the account the screen (Xorg) runs as
 FIRST_ID, IDS = 720896000, 65536                 # what the box's accounts 0 to 65535 are outside it
 
+# An update of the harness itself (linux/transaction.py). Root's, and readable: the page shows how it stands.
+UPDATE = Path("/var/lib/persistence-harness-update")
+UPDATE_JOURNAL = UPDATE / "journal.json"         # there only while the old and the new version change places
+UPDATE_LAST = UPDATE / "last.json"               # what became of the last one
+UPDATE_RUN = Path("/run/persistence-harness-update")
+UPDATE_STATE = UPDATE_RUN / "state.json"
+UPDATE_SOCKET = UPDATE_RUN / "ask.sock"          # to be connected here is the whole request
+KEPT = HOME / "kept-for-update"                  # a copy of the databases, until the new version has shown itself
+
 BOX_UNIT = "ph-box.service"
 SCREEN_UNIT = "ph-screen.service"
 MACHINE_UNIT = "ph-machine.service"
 ROOT_UNIT = "ph-root.service"
 APP_UNIT = "ph-app.service"
+UPDATE_UNIT = "ph-update.service"
+UPDATE_SOCKET_UNIT = "ph-update.socket"
+RECOVER_UNIT = "ph-update-recover.service"
 
 SCREEN_SIZE = (1280, 800)
