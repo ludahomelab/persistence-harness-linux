@@ -91,6 +91,7 @@ Found beside them:
 | What was wrong | Repaired in | For whom |
 |---|---|---|
 | A run could be deleted for good while another run still used a file in its folder. The look for that counted only paths with a drive letter. | `ffb95b8`, `refusal()` in `harness/run_removal.py` | **The Mac has it too.** Windows does not. |
+| A website with several addresses was closed to the AI when the first one did not answer: only that one was tried, for 15 seconds. Now up to three are tried, each one checked, logged and counted like a connection of its own, and the one that answers comes first from then on. The tests found it with www.debian.org, one of whose machines was down. | `7b9765d`, `open()` in `vm/egress_proxy.py` with `tests/test_web_filter.py` | **Windows has it too,** and the Mac where it uses this filter. |
 
 ## Taken over since then, one by one
 
