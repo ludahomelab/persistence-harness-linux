@@ -78,8 +78,15 @@ def _link(info: os.stat_result) -> bool:
     return stat.S_ISLNK(info.st_mode) or bool(marks & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
+def _whole(path: str) -> bool:
+    """One with a drive on Windows, one from the top elsewhere, where no path has a drive."""
+    return bool(Path(path).drive) or Path(path).is_absolute()
+
+
 def _delete(folder: Path) -> None:
-    def writable(again, path, _error):
+    def writable(again, path, error):
+        if os.name != "nt":  # (elsewhere it would follow a link, and lead out of the folder)
+            raise error
         Path(path).chmod(stat.S_IWRITE)
         again(path)
 
@@ -148,7 +155,7 @@ class Removal:
                 continue
             with suppress(OSError, ValueError):
                 values = tomllib.loads((other.folder / LIFE_FILE).read_text("utf-8"))
-                paths = [Path(v) for v in values.values() if type(v) is str and Path(v).drive]
+                paths = [Path(v) for v in values.values() if type(v) is str and _whole(v)]
                 if any(path.is_relative_to(folder) for path in paths for folder in inside):
                     return _NEEDED.format(name=other.run.name)
         return ""
