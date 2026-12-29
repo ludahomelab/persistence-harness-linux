@@ -343,7 +343,7 @@ def asked(command: str, word: str, seconds: float = 240):
 
 def spoiled() -> str:
     """What the page answers that reads the archive, where that is an error, and what the logs say of it."""
-    asked_for = {path: page.get(path) for path in ("/api/poll", "/api/health", "/api/storage", "/api/life")}
+    asked_for = {path: page.get(path) for path in ("/api/poll", "/api/health", "/api/life")} | {"/api/storage": page.plain("/api/storage")}
     wrong = {path: str(said)[:200] for path, (status, said) in asked_for.items() if status != 200 or "malformed" in str(said)}
     return (json.dumps(wrong) if wrong else "") + host(
         "journalctl -b --no-pager | grep -h 'image is malformed' | tail -3; "
