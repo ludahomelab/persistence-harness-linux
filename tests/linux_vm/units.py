@@ -13,6 +13,7 @@ APPLY = (
     "test_linux_cloud",
     "test_from_source_window",
     "test_linux_relay",
+    "test_open_archive",
     "test_other_account",
     "test_peer_link",
     "test_peer_off",

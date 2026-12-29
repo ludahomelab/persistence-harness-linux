@@ -843,6 +843,18 @@ def _check_copies(work: Path) -> None:
                 db.close()
 
 
+def _copy_apart(src: Path, dest: Path) -> None:
+    """A file of a database, copied as it is. Off Windows by a program of its own: this one may have the
+    database open through SQLite (the page has), and closing the file here would take away every lock
+    that it holds there. The run's next stop would then delete the database's log under it."""
+    if os.name == "nt":
+        shutil.copyfile(src, dest)
+        return
+    done = subprocess.run(["/bin/cp", "--", src, dest], capture_output=True, text=True)
+    if done.returncode:
+        raise CheckpointError(f"{src} could not be copied: {done.stderr.strip()}")
+
+
 def _copy_sqlite(src: Path, dest: Path) -> None:
     """A database of the life, copied as one checked file. The life's own files are never
     opened by SQLite (even a read-only connection makes a -wal and a -shm beside a database
@@ -855,7 +867,7 @@ def _copy_sqlite(src: Path, dest: Path) -> None:
         for ending in ("", "-wal", "-journal"):
             part = _child(src.parent, src.name + ending)
             if part.is_file():
-                shutil.copyfile(part, raw / part.name)
+                _copy_apart(part, raw / part.name)
         try:
             copy_database(raw / src.name, dest)
         except BackupFailed as e:
