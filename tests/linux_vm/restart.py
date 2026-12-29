@@ -3,6 +3,7 @@ from before made, which wrote the number down. The disks are moved from outside 
 
     python3 restart.py disk <ext4|btrfs>  the second disk: for the backups, or (btrfs) for the harness's whole folder
     python3 restart.py old        a run made by the version that is there, with a checkpoint and a planned message
+    python3 restart.py number <other|same>  whether the disk with the runs has the number that it had then (0: yes)
     python3 restart.py refused    the numbers are others, and the version from before opens no run
     python3 restart.py by-button  an update from the page, while it opens no run
     python3 restart.py opens <word>     the run opens, goes on, and has everything
@@ -102,6 +103,12 @@ def old() -> int:
 
 def renumbered() -> bool:
     return check("the disk with the runs has another number now", number() != kept()["was"], numbers())
+
+
+def is_number(wanted: str) -> int:
+    """With two disks it is partly chance which one the system finds first. The workflow starts the VM until it fits."""
+    print("      the number of its disk:", numbers())
+    sys.exit((number() != kept()["was"]) != (wanted == "other"))
 
 
 def refused() -> int:
@@ -209,7 +216,7 @@ def undone(way: str) -> int:
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    does = {"disk": disk, "old": old, "refused": refused, "by-button": by_button, "opens": opens, "load": load, "elsewhere": elsewhere, "undone": undone}
+    does = {"disk": disk, "old": old, "number": is_number, "refused": refused, "by-button": by_button, "opens": opens, "load": load, "elsewhere": elsewhere, "undone": undone}
     does[sys.argv[1]](*sys.argv[2:])
     if bad:
         print(host("journalctl -b --no-pager -u ph-app -u ph-update | tail -40 | cut -c1-300"))

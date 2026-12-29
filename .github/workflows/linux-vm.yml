@@ -203,7 +203,11 @@ jobs:
         id: moved
         timeout-minutes: 15
         run: |
-          VM_EXTRA=front python3 tests/linux_vm/vm.py again
+          for n in 1 2 3 4 5 6; do
+            VM_EXTRA=front python3 tests/linux_vm/vm.py again
+            python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py number other' && break
+            python3 tests/linux_vm/vm.py off
+          done
           python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py refused'
       - name: The new version is put in all the same
         id: new
@@ -249,7 +253,11 @@ jobs:
         run: |
           python3 tests/linux_vm/vm.py off
           python3 tests/linux_vm/vm.py back
-          VM_EXTRA=behind python3 tests/linux_vm/vm.py again
+          for n in 1 2 3 4 5 6; do
+            VM_EXTRA=behind python3 tests/linux_vm/vm.py again
+            python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py number same' && break
+            python3 tests/linux_vm/vm.py off
+          done
           python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py undone ${{ matrix.way }}'
       - name: What it looked like
         if: always()
