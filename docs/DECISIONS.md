@@ -112,6 +112,45 @@ than all of that, two VMs are better.
 - **The relay does not belong in this VM.** Nothing from outside comes into the VM, only Tailscale. A relay here would need an open port.
 - **After an update the page comes back even if the update broke off,** and new Python packages are loaded before the program is replaced.
 
+## Updates from the page
+
+- **A service of its own with root's rights, and `rootd` stays as it is.** The program belongs to root, so only root can replace it.
+  `ph-update` is started by a connection to a socket, and that is all that anybody can say: no version, no address, no option. Its words
+  are thrown away unread. What is loaded, and from where, is written in the program (`linux/releases.py`).
+- **Who may press the button: every device that you let in.** Such a device has full control of the harness anyway. There is no window
+  at the VM that could be kept for it, and you open the page only from other computers. The worst that a stolen device could do with it is
+  to install the newest release of your own repository. The AI has no way to the page, to the socket, or to root's answers, and what it
+  writes is shown as text.
+- **A new version is a release, not a commit on main.** Work in progress is pushed to main. A release is made by GitHub's test machines
+  alone (`.github/workflows/release.yml`), when `linux/release.json` got a new number and every test passed on exactly that commit.
+- **Numbers of its own:** `1.2.1-3` is the third Linux version made from Windows version 1.2.1. The page also shows the build. Only the
+  page reads this number. Whether a run may be started by an older program, checkpoints and Link go by the build and by forms of
+  their own, and that was so before.
+- **How the VM knows that it got the real thing:** it asks one fixed address over https, compares the SHA-256, and takes only a program whose
+  own mark has the same commit and a later time than the installed one. That finds damage, mix-ups and old versions. It does **not** help
+  against somebody who can make releases in the repository, which means your account at GitHub or GitHub itself. **A signature with a key that only you
+  hold would close that**, as for the Windows installer: each release would then wait for you to sign it by hand. It is
+  not built, because the key has to be made and kept by you, and because the three lines with `git pull` trust GitHub in the same way.
+- **What the release says of itself is loaded by an account without rights** (`nobody`), and root only takes what comes out. Root writes nothing
+  into the harness's own folders, where another account could have put a link.
+- **Everything is made ready while the run works on**, also new Python packages. So a lost connection or a full disk never costs a run
+  anything, and the page is gone for about a minute only.
+- **The run is asked to stop, never made to.** The page's Stop ends a run by force when it has not ended after about three minutes. For an
+  update nobody has to hurry: after 15 minutes the update is given up instead. The AI's computer is shut down as by Stop.
+- **The run goes on afterwards only if it was at work**, and also when "Go on after a restart" is off: a click on "Update now" is no restart.
+- **Old and new change places in one step of the kernel** (`renameat2`), so there is no moment without a program. A journal says that
+  the change is not finished, and as long as it is there, everything ends in the version from before: after a fault, after the end of the
+  updater, and after a power cut, at the next start of the VM.
+- **The new version has to show its page before it counts.** Until then it lets no run go on. If the page does not come within four
+  minutes, the version from before is put back, with a copy of the databases and settings from the moment before. The copy is made first and deleted
+  afterwards. If there is no room for it, nothing is updated. A run's disks and checkpoints are not in it: no version touches
+  them before a run starts.
+- **After the page is there, there is no way back by itself.** A fault that shows only later would have to be undone with the AI's work of
+  that time. That is for a snapshot in Proxmox, which nothing in the VM can make: it would need a password for Proxmox beside the AI.
+- **The three lines use the same way**, so a fault there ends in the version from before too. A clone that is behind
+  does not take a newer version away. `sudo ./install.sh --older` does it on purpose.
+- **Debian's updates stay yours.** An update of the harness installs a Debian package only if one is missing.
+
 ## Testing on real hardware with two VMs
 
 - **One Claude Code session, in the VM that is not restarted.** With one in each VM, every restart would end the one that tests it, and two
@@ -136,7 +175,7 @@ than all of that, two VMs are better.
 
 Night mode (asked for), models that run in the VM itself (the model runs elsewhere), dictation (it is a
 Windows program), signing in with a ChatGPT plan or Claude Code (they need a browser on the same
-machine; a cloud model with a key works), looking for updates (it would offer the Windows version).
+machine; a cloud model with a key works).
 
 ## The tests
 

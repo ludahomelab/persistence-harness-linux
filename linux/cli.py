@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from linux import paths  # noqa: E402
+from linux import paths, releases  # noqa: E402
 from linux.words import of_the_log  # noqa: E402
 
 PYTHON = paths.VENV / "bin" / "python"
@@ -119,7 +119,18 @@ def owner(path: str, method: str = "GET", body: dict | None = None) -> dict:
 # ---- what can be asked ---------------------------------------------------------------------------
 
 
+def _version() -> str:
+    try:
+        windows = json.loads((paths.CODE / "app" / "product.json").read_text("utf-8"))["version"]
+    except (OSError, ValueError, KeyError):
+        windows = "not known"
+    return releases.shown(windows)
+
+
 def status(_given) -> int:
+    say(f"Version: {_version()}")
+    if paths.UPDATE_JOURNAL.exists():
+        say("An update is at work at this moment.")
     units = ((paths.ROOT_UNIT, "The helper with root rights"), (paths.APP_UNIT, "The page and the runs"))
     for unit, name in units:
         say(f"{name}: {systemctl('is-active', unit)}")
@@ -266,7 +277,7 @@ def restart(_given) -> int:
 
 
 def logs(_given) -> int:
-    units = [word for unit in (paths.APP_UNIT, paths.ROOT_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT, paths.SCREEN_UNIT)
+    units = [word for unit in (paths.APP_UNIT, paths.ROOT_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT, paths.SCREEN_UNIT, paths.UPDATE_UNIT, paths.RECOVER_UNIT)
              for word in ("-u", unit)]  # fmt: skip
     return subprocess.call(["journalctl", "--no-pager", "-n", "80", *units])
 
@@ -279,7 +290,8 @@ def uninstall(given) -> int:
         say(f"{what} To do it, type the same line again with --yes at its end.")
         return 1
     emergency(given)
-    for unit in (paths.APP_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT, paths.SCREEN_UNIT, paths.ROOT_UNIT):
+    for unit in (paths.UPDATE_SOCKET_UNIT, paths.UPDATE_UNIT, paths.RECOVER_UNIT, paths.APP_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT,
+                 paths.SCREEN_UNIT, paths.ROOT_UNIT):  # fmt: skip
         systemctl("disable", "--now", unit)
         (Path("/etc/systemd/system") / unit).unlink(missing_ok=True)
     systemctl("daemon-reload")
@@ -288,7 +300,7 @@ def uninstall(given) -> int:
                  Path("/etc/modprobe.d/persistence-harness.conf"), Path("/etc/sysctl.d/60-persistence-harness.conf")):  # fmt: skip
         file.unlink(missing_ok=True)
     subprocess.run(["update-grub"], capture_output=True, check=False)
-    for folder in (paths.SETTINGS, paths.VENV, *((paths.HOME,) if given.with_my_runs else ())):
+    for folder in (paths.SETTINGS, paths.VENV, paths.UPDATE, *((paths.HOME,) if given.with_my_runs else ())):
         shutil.rmtree(folder, ignore_errors=True)
     say("Done. Debian's own packages stay." + ("" if given.with_my_runs else f" Your runs are in {paths.HOME}."))
     Path("/usr/local/bin/persistence-harness").unlink(missing_ok=True)

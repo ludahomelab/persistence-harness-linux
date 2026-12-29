@@ -6,15 +6,16 @@ name: Linux and Windows
 # as one on a home network is. Neither side has a real model, and the Windows run has no computer of its own.
 on:
   workflow_dispatch:
+  workflow_call:  # (by release.yml, for a commit that is to be a release)
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**.md', 'tests/two_vms/**', '.github/workflows/two-vms.yml']
+    paths-ignore: ['docs/**', '**.md', 'tests/two_vms/**', '.github/workflows/two-vms.yml', 'linux/release.json', '.github/workflows/release.yml']
 
 permissions:
   contents: read
 
 concurrency:
-  group: linux-windows-${{ github.ref }}
+  group: linux-windows-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

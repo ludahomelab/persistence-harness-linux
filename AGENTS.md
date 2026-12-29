@@ -4,7 +4,9 @@
 [docs/DECISIONS.md](docs/DECISIONS.md). Its own code is in `linux/` and `install.sh`. Shared files ask `sys.platform == "linux"` where they differ,
 so that later repairs of the Windows version can still be merged: keep it so. The tests are `tests/linux_vm/units.py`, and a real VM in
 `.github/workflows/linux-vm.yml`. Never weaken the box (`linux/units/ph-box.service`), the web filter or `IPAddressDeny`, never give the box a
-network card or a device, and never add a word to what `linux/rootd.py` takes. What follows is about the Windows version, and its "Never" list
+network card or a device, and never add a word to what `linux/rootd.py` takes. The same goes for `linux/updater.py`: it takes no word at all, and nothing that comes from outside may
+name an address, a path or a version there. The page offers a version only when it is a release: raise the number in `linux/release.json`, say there what is
+new, and push it to main. `.github/workflows/release.yml` does the rest if every test passes. Never make a release by hand. What follows is about the Windows version, and its "Never" list
 holds here too.
 
 You are helping a person with Persistence Harness: a program for Windows 11 that

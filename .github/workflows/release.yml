@@ -1,0 +1,79 @@
+name: Release
+
+# A version that the harness offers on its page. It is made here and nowhere else: when linux/release.json has a new
+# number on main, every test runs on exactly that commit, and only if all of them pass is the release put together from
+# it (linux/releases.py). Work in progress on main is never offered to anybody.
+#   To make one: raise "version" in linux/release.json (1.2.1-3 is the third one from Windows version 1.2.1; after a
+#   newer Windows version was merged, begin with -1 again), say in "notes" what is new for the owner, and push that.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['linux/release.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  number:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.look.outputs.tag }}
+      new: ${{ steps.look.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - id: look
+        run: |
+          tag="linux-$(python3 -c 'from linux import releases; from pathlib import Path; print(releases.here(Path(".")).version)')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF" = refs/heads/main ] && ! git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$tag"; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+
+  linux:
+    needs: number
+    if: needs.number.outputs.new == 'yes'
+    uses: ./.github/workflows/linux-vm.yml
+
+  windows:
+    needs: number
+    if: needs.number.outputs.new == 'yes'
+    uses: ./.github/workflows/linux-windows.yml
+
+  release:
+    needs: [number, linux, windows]
+    if: needs.number.outputs.new == 'yes'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.number.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Put it together, and out
+        run: |
+          python3 -m linux.releases make out
+          python3 -c 'import json; print(json.load(open("linux/release.json"))["notes"])' > notes.md
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "${TAG#linux-} for Linux" --notes-file notes.md out/update.json out/persistence-harness-linux.tar.gz
+          gh release edit "$TAG" --draft=false --latest
+      - name: What an installed harness finds there
+        run: |
+          sleep 20
+          python3 - <<'PY'
+          import hashlib, json, pathlib
+          from linux import releases
+          found, made = releases.newest(), releases.read(pathlib.Path("out/update.json").read_bytes())
+          assert found == made, (found, made)
+          program = releases.curl(found.address, found.size, 600)
+          data, said = program.communicate()
+          releases.after(program.returncode, said.decode())
+          assert hashlib.sha256(data).hexdigest() == found.sha256 and len(data) == found.size
+          print("Version", found.version, "is offered from now on.")
+          PY

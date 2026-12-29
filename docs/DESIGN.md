@@ -54,11 +54,13 @@ the layer under it was swapped:
 | `ph-app` | persistence | The web page, the runs, the archive, the model | Home network and internet |
 | `ph-machine` | persistence | Looks after the box: disk, screen, web filter | Internet only. The kernel refuses it private addresses. |
 | `ph-root` | root | Eight fixed orders: on, off, button, freeze, thaw, hold, release, state | No network |
+| `ph-update` | root | Runs only after "Update now": puts a new version in, or the old one back | Internet, for that time |
 | `ph-screen` | ph-screen | The X server on the VM's screen | No network |
 | `ph-box` | numbers that own nothing | The AI's computer | Nothing, see below |
 
-`ph-root` is the only new part with root's rights. It is about 400 lines, takes no path, no name and no
-command from anybody, and talks only to the account `persistence` (the kernel tells it who is calling).
+`ph-root` is the only part with root's rights that is always there. It is about 400 lines, takes no path, no name and no
+command from anybody, and talks only to the account `persistence` (the kernel tells it who is calling). `ph-update` is not there
+until that account connects to its socket, which is all that can be asked of it.
 
 ## Screen, mouse and keyboard
 
@@ -128,6 +130,18 @@ elsewhere: at home by a private number, or on the internet with https. It is the
   run that the owner had stopped stays stopped. A switch on the page turns this off.
 - If the model server disappears, the run waits and tries again until it is back.
 - When Proxmox shuts the VM down, the run is stopped properly first, then the box, then the disk.
+
+## Updates
+
+    the page's program ── looks once a day ──> the newest release at GitHub
+         │  "Update now"
+         └── connects ──> ph-update (root): loads and checks it, makes it ready beside the old one
+                              │  "ready": the page's program stops the run, gently
+                              ├── the two change places; the new one has to show its page
+                              └── it does: the old one is deleted. It does not: the old one is back
+
+The order, the journal and the way back are in `linux/transaction.py`, which the installer by hand uses as well.
+[UPDATES.md](UPDATES.md) is the guide, and [DECISIONS.md](DECISIONS.md#updates-from-the-page) has the reasons.
 
 ## The page from other computers
 

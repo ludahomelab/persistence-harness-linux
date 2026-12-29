@@ -437,9 +437,15 @@ can change it while the run is stopped.
 
 ## How do I update or remove it?
 
-The program does not look for new versions by itself. To put in a newer one, make a snapshot of the VM in
-Proxmox, then run the installer of the newer version. Your runs, models and settings stay. Stop a run that works on
-its page first. The setup guide has each step, under "Updates".
+The page looks for a new version once a day and tells you when there is one. Nothing is installed before you click
+"Update now". The new version is downloaded and checked while the run works on. Then the run is stopped and saved, the
+page is gone for about a minute, and the run goes on by itself. Your runs, models and settings stay. If the new
+version does not work here, the one you had comes back by itself, and the page says why.
+
+To look at once, click "Settings", "Application", then "Check now" beside "New versions". There you can also switch
+off "Look for new versions". The line "Version" shows the number of this Linux version, its build, and the Windows
+version it was made from. The installer in the VM's console goes on working beside this: the setup guide has it,
+under "Updates".
 
 Debian itself needs updates too. Type `sudo apt update` and then `sudo apt full-upgrade` in the VM's console now
 and then, and restart the VM afterwards.

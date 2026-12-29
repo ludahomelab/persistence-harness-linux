@@ -58,7 +58,12 @@ These are the same files, so their repairs and tests hold here too:
 
 - **The way to the relay.** The web filter refuses the AI's computer every relay that the harness knows (`vm/relay_wall.py`), because one on
   the internet would otherwise be a public address like any other.
-- **An update that breaks off** leaves the version from before whole and starts it again (`linux/install.py`).
+- **An update that breaks off** leaves the version from before whole and starts it again (`linux/transaction.py`).
+- **Updates.** On Windows the program's window looks, loads and proves a signed installer. Here the page's program looks and root's own
+  service does the rest (`linux/updates_here.py`, `linux/updater.py`). The page and its button are the same files. The run goes
+  on by itself afterwards.
+- **The number of the version** is the Linux version's own: `1.2.1-1` is the first one made from Windows version 1.2.1
+  (`linux/release.json`). Raise it for each release. After a merge of a newer Windows version it begins with that number and `-1`.
 
 ## For Windows and Mac: what was found in Link here
 
