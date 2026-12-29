@@ -4,7 +4,7 @@ A program that lets an AI model go on by itself, with a memory of what it does. 
 example on Proxmox: the harness, its web page, its archive, and a computer for the AI with a desktop, a shell and the internet. The model runs
 elsewhere, on your network or in the cloud.
 
-- **[Set it up on Proxmox](docs/SETUP-PROXMOX.md)**, step by step, mostly in the Proxmox web page
+- **[Set it up on Proxmox](docs/SETUP-PROXMOX.md)**: with one line in the Shell of your Proxmox node, or step by step in the Proxmox web page
 - **[Checklist](docs/CHECKLIST.md)** to try it on your own Proxmox, and [how Claude Code does most of it](docs/TWO-VMS.md) in two VMs
 - **[Connect it](docs/SETUP-PROXMOX.md#12-connect-it-with-an-ai-in-another-harness-if-you-like)** with an AI in another harness, on Linux, Windows or a Mac
 - [How it is built](docs/DESIGN.md), [why it is built so](docs/DECISIONS.md), [what differs from Windows](docs/FROM-WINDOWS.md)

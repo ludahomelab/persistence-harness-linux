@@ -171,6 +171,28 @@ than all of that, two VMs are better.
 - **A disk that is not connected is no reason to write elsewhere.** A run that had its backups there says that they are gone, and makes no new folder
   of that name on the VM's own disk.
 
+## The installer for Proxmox
+
+- **One script in the style of the VM installers of community-scripts, but none of their code.** Theirs installs programs on the Proxmox machine
+  to change Debian's image there, and loads its parts from their servers while it runs. This one may leave nothing on Proxmox, and is one
+  file that can be read before it is used.
+- **Debian's ready image `generic`,** and not Debian's installer run by a script: it is one download with a checksum, and there is no installer that
+  could stop with a question. Not `genericcloud`, whose kernel lacks the driver of the SPICE screen (qxl), and not `nocloud`, which starts
+  with a root account without a password.
+- **The password goes through Proxmox's guest agent,** by standard input and already scrambled. Proxmox's own cloud-init field would keep it in
+  the VM's settings and on a small disk for good. The small disk for the first start is this script's own, holds no secret, and is deleted
+  after the first start.
+- **What is special to that image is taken out again:** cloud-init, the SSH server, and automatic updates, which could restart programs under a
+  run. What stays different is netplan for the network, and that the file system grows with the disk after a restart, which is useful.
+- **The VM is made without a disk first.** From then on it carries a mark of this script, and only a VM with that mark is ever taken away again.
+  A number that has an old disk lying on a storage is refused, so nothing of somebody else's can be deleted.
+- **The snapshot `clean` only for the plain Debian.** For the whole harness it would keep every changed block twice from the first day.
+- **SSD emulation is on** (asked for). Discard and the weekly trim do not depend on it, and nothing in the harness asks what kind of disk it has.
+- **DHCP only.** The address of a VM is better fixed in the router, where the other addresses are. The script shows it at the end.
+- **The VM's Tailscale account is another one than that of the owner's devices** in the guide's main way (asked for). `connect` says before it
+  shows a code which accounts can use it. Letting an account in stays with the VM's console.
+- **Its tests run on a real Proxmox VE,** installed from Proxmox's own ISO in a VM of GitHub's machines.
+
 ## Left out
 
 Night mode (asked for), models that run in the VM itself (the model runs elsewhere), dictation (it is a

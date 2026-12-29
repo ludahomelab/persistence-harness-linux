@@ -47,6 +47,7 @@ def model(path: str, body=None):
 
 
 def until(what, seconds: float, pause: float = 2.0):
+    seconds *= float(os.environ.get("PATIENCE") or 1)  # (a VM in a VM is slow)
     end, last = time.monotonic() + seconds, None
     while time.monotonic() < end:
         last = what()
@@ -108,7 +109,7 @@ def progress() -> str:
     print("start-progress:", json.dumps(page.post("/api/power/start-progress"))[:3000])
     print("runs/start:", json.dumps(page.plain("/api/runs/start"))[:1500])
     print("poll:", json.dumps(page.get("/api/poll")[1].get("status"))[:1500])
-    print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box -u ph-screen | tail -40 | cut -c1-300; ls -la /var/lib/persistence-harness/machine/run; "
+    print(host("journalctl -b --no-pager -u ph-app -u ph-root -u ph-machine -u ph-box -u ph-screen | tail -60 | cut -c1-300; tail -n 25 /var/lib/persistence-screen/xorg.log; ls -la /var/lib/persistence-harness/machine/run; "
                "cd /var/lib/persistence-harness; tail -n 25 data/storage/prepared/*/data/harness-log.txt data/storage/prepared/*/data/ALERT.txt data/host/*.log machine/logs/supervisor.log; "
                "ps -u persistence -o pid,etime,args | cut -c1-200"))  # fmt: skip
     return "(above)"

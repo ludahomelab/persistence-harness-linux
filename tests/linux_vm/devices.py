@@ -95,6 +95,8 @@ def main() -> int:
     said = host("persistence-harness connect")
     code = re.search(r"\b([0-9A-Z]{4})-([0-9A-Z]{4})\b", said, re.I)
     check("'connect' shows the address and a code", f"https://{HOST}" in said and code, said)
+    check("'connect' says before the code which account may use it, and how another one is let in",
+          LOGIN in said and "account name@example.com" in said and code and said.index("account name@example.com") < code.start(), said)
     check("'connect' let the harness set up its own address", "persistence" in (STATE / "operator").read_text())
     check("the way in listens only inside the VM", host("ss -Hltn | grep 47630").split()[3:4] == [f"127.0.0.1:{PORT}"], host("ss -Hltn | grep 47630"))
 
@@ -126,7 +128,9 @@ def main() -> int:
     status, text = laptop.ask("GET", f"/api/training/download{run}&number={number}")
     check("from the laptop: training data is downloaded", status == 200 and text[:2] == b"PK", f"{status} {len(text)} bytes {json.dumps(now)[:200]}")
 
-    check("another Tailscale account is not let in", Device(login="stranger@example.com").ask("GET", "/")[0] == 403)
+    status, text = Device(login="stranger@example.com").ask("GET", "/", **{"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate"})
+    check("another Tailscale account is not let in, and is told what to type in the VM",
+          status == 403 and b"sudo persistence-harness account" in text and b"name@example.com" in text and b"sudo persistence-harness connect" in text, text[-900:])
     check("what comes from the internet (Funnel) is not let in", laptop.ask("GET", "/", **{"Tailscale-Funnel-Request": "?1"})[0] == 403)
     check("another website is not let in", laptop.ask("POST", "/api/power/stop", {}, Origin="https://evil.example")[0] == 403)
     other = host(f"runuser -u nobody -- curl -sS -m 5 -H 'Host: {HOST}' -H 'Tailscale-User-Login: {LOGIN}' -H 'X-Forwarded-For: 100.64.0.2' "
@@ -134,10 +138,20 @@ def main() -> int:
     check("no other account of this VM can pass itself off as Tailscale", "got 000" in other, other)
     print(host("persistence-harness status"))
     said = host("persistence-harness account other@example.com")
-    check("'account' names one more account", "other@example.com" in said, said)
-    check("a device of that account sees the page for a code", Device(login="other@example.com").ask("GET", "/")[0] == 200)
+    check("'account' names one more account, and says what comes next", "other@example.com" in said and "Share" in said and "harness connect" in said, said)
+    guest = Device("100.99.0.7", "other@example.com")
+    check("a device of that account sees the page for a code", guest.ask("GET", "/")[0] == 200)
+    check("it still sees nothing else without a code", guest.ask("GET", "/api/poll")[0] == 403)
+    said = host("persistence-harness connect")
+    code = re.search(r"\b([0-9A-Z]{4})-([0-9A-Z]{4})\b", said, re.I)
+    check("'connect' names both accounts now", LOGIN in said and "other@example.com" in said and "name@example.com" not in said and code, said)
+    status, text = guest.ask("POST", "/api/pair", {"code": code[1] + code[2], "name": "Other"})
+    check("a code lets it in", status == 200 and json.loads(text)["added"] and guest.load()[0] == 200 and guest.token, text[:200])
+    status, text = guest.ask("POST", "/api/remote/account", {"login": "third@example.com"})
+    check("and only the VM's console can let one more account in, not such a device", status == 403, f"{status} {text[:200]}")
     host("persistence-harness account --none")
     check("and no more after it was taken away", Device(login="other@example.com").ask("GET", "/")[0] == 403)
+    check("not even the one that was in", guest.ask("GET", "/api/poll")[0] == 403, guest.ask("GET", "/api/poll"))
     PROGRAM.unlink()
     return 0
 

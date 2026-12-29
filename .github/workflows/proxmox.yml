@@ -1,0 +1,55 @@
+name: Proxmox installer
+
+# Tries proxmox/harness-vm.sh on a real Proxmox VE 9, installed from Proxmox's own ISO in a VM of GitHub's test machine.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, probe]
+    paths: ['proxmox/**', 'tests/proxmox/**', '.github/workflows/proxmox.yml', '.github/actions/proxmox/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: proxmox-${{ github.ref }}-${{ github.ref_name == 'probe' && github.sha || '' }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [whole, plain, stops, later]
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PVE_WORK: /mnt/pve
+      OUT: ${{ github.workspace }}/out
+      HARNESS_REF: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/proxmox
+      - name: A made-up model server, outside Proxmox
+        if: matrix.part == 'whole'
+        run: nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
+      - name: One line on Proxmox
+        run: PYTHONUNBUFFERED=1 /tmp/venv/bin/python -B tests/proxmox/try_installer.py ${{ matrix.part }}
+      - name: What Proxmox and the test machine say, when it failed
+        if: failure()
+        run: |
+          sudo dmesg | tail -30; free -m; pgrep -af qemu-system | cut -c1-80; tail -5 /mnt/pve/qemu.log
+          tail -c 5000 /mnt/pve/serial.log | tr -d '\r'
+      - name: What it looked like
+        if: always()
+        run: |
+          sudo apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null 2>&1
+          mkdir -p out; for f in out/*.ppm; do [ -f "$f" ] && ffmpeg -v error -i "$f" -vf scale=800:-1 -q:v 6 "${f%.ppm}.jpg" && rm "$f" && echo "PICTURE $f" && base64 -w0 "${f%.ppm}.jpg" && echo; done; ls -la out
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: proxmox-${{ matrix.part }}
+          path: out
