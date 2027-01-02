@@ -125,9 +125,9 @@ def refused() -> int:
 def by_button() -> int:
     update.github("next")
     now = update.look()
-    check("the page offers the new version, although it opens no run", now.get("update") and now["update"]["state"] == "offer", json.dumps(now)[:400])
+    check("the page offers the new version, whether it opens the run or not", now.get("update") and now["update"]["state"] == "offer", json.dumps(now)[:400])
     began = time.monotonic()
-    status, said = update.click("")
+    status, said = update.click((now.get("update") or {}).get("run", ""))  # (as the page does: a version that opens the run names it)
     now = update.how_it_ends()
     check("one click puts it in", status == 200 and now.get("state") == "done", f"{time.monotonic() - began:.0f} s {json.dumps([said, now])[:500]}")
     return 0
