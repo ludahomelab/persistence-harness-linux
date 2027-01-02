@@ -135,7 +135,7 @@ def line(before: str = "") -> str:
     return f'{before} HARNESS_REF={REF} bash -c "$(curl -fsSL {RAW})"'
 
 
-def answer(kind: str = "full", name=None, vmid=None, bridge=None, vlan=None, storage=None, account="maria", upto="", lines=40, before="") -> Person:
+def answer(kind: str = "full", name=None, vmid=None, bridge=None, vlan=None, storage=None, account="maria", devices="owner@example.com", upto="", lines=40, before="") -> Person:
     """Goes through the questions, up to the page with all of them."""
     person = Person(line(before), lines=lines)
     steps = [
@@ -148,6 +148,7 @@ def answer(kind: str = "full", name=None, vmid=None, bridge=None, vlan=None, sto
         ("account", lambda: person.fill("A name for your own account", account)),
         ("password", lambda: person.fill("A password for", PASSWORD)),
         ("again", lambda: person.fill("The same password once more", PASSWORD)),
+        ("devices", lambda: kind != "full" or person.fill("Which Tailscale account", devices)),
     ]
     for word, act in steps:
         if word == upto:
@@ -269,6 +270,33 @@ def console(name: str, vmid: str, hostname: str) -> None:
     shell.close(force=True)
 
 
+def sign_in(vmid: str) -> None:
+    """The one line that is left: with the real Tailscale, up to the address where its account is asked for."""
+    shell = pexpect.spawn("ssh", ["-tt", *pve.SSH, "-p", str(pve.PORT), "root@127.0.0.1", f"qm terminal {vmid} -iface serial0"], encoding="utf-8", codec_errors="replace", timeout=60)
+    try:
+        shell.expect("starting serial terminal")
+        time.sleep(1)
+        shell.send("\r")
+        if shell.expect([" login: ", r":~\$ "]) == 0:
+            shell.send("maria\r")
+            shell.expect("Password: ")
+            shell.send(PASSWORD + "\r")
+            shell.expect(r":~\$ ")
+        shell.send("sudo -k; sudo persistence-harness connect\r")
+        shell.expect("password for maria: ")
+        shell.send(PASSWORD + "\r")
+        shell.expect("with an account of its own")
+        good = shell.expect([r"https://login\.tailscale\.com/a/\w+", pexpect.TIMEOUT], timeout=90) == 0
+        shell.send("\x03")
+        shell.expect(r":~\$ ")
+        shell.send("exit\r")
+        time.sleep(1)
+    except (pexpect.TIMEOUT, pexpect.EOF):
+        good = False
+    check("the one line that is left shows where the VM signs in to Tailscale", good, (shell.before or "")[-500:])
+    shell.close(force=True)
+
+
 def shot(vmid: str, name: str) -> str:
     out(f"pvesh create /nodes/{pve.NODE}/qemu/{vmid}/monitor --command 'screendump /run/shot.ppm'")
     pve.copy("root@127.0.0.1:/run/shot.ppm", str(OUT / f"{name}.ppm"))
@@ -299,6 +327,9 @@ def whole() -> None:
     inside("whole", "100", "persistence-harness")
     secrets("whole", "100")
     console("whole", "100", "persistence-harness")
+    said = guest("100", "persistence-harness account; tailscale version | head -1")
+    check("whole: Tailscale is in the VM, and the devices' account is let in", "owner@example.com may ask" in said and re.search(r"(?m)^1\.\d+", said), said)
+    sign_in("100")
     same_host("whole", before, but=("VMs", "volumes", "network"))
     check("whole: only the one VM was added", out("qm list | awk 'NR>1{print $1}'") == "100" and out("pvesm list local-lvm | awk 'NR>1{print $1}'") == "local-lvm:vm-100-disk-0", out("qm list; pvesm list local-lvm"))
     print("real space:", out("lvs -o lv_name,lv_size,data_percent pve"))

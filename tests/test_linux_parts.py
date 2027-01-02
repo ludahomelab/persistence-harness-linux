@@ -295,6 +295,41 @@ class WhoMayAsk(unittest.TestCase):
 
 
 @unittest.skipUnless(LINUX, "for Linux")
+class SignIn(unittest.TestCase):
+    """The one command that is left after the installer for Proxmox."""
+
+    def said(self, state="signed_out", also="", terminal=True, code=0):
+        lines, ran, states = [], [], iter([state, "ready", "ready", "ready"])
+
+        def run(argv, **_):
+            ran.append(argv)
+            return mock.Mock(returncode=code)
+
+        with mock.patch.object(cli, "say", lambda words="": lines.append(words)), mock.patch.object(cli, "PROGRAM", Path("/bin/sh")), \
+                mock.patch.object(cli, "owner", lambda *_a: {"state": next(states), "also": also}), \
+                mock.patch.object(cli.sys, "stdin", mock.Mock(isatty=lambda: terminal)), \
+                mock.patch.object(cli.subprocess, "run", run), mock.patch("builtins.input", lambda *_a: ""):
+            cli._sign_in()
+        return "\n".join(lines), ran
+
+    def test_the_vm_is_signed_in_and_shared(self):
+        said, ran = self.said(also="you@example.com")
+        self.assertEqual(ran, [["/bin/sh", "up", f"--operator={cli.paths.HARNESS}"]])
+        self.assertLess(said.index("MagicDNS"), said.index("as you@example.com"))
+
+    def test_nothing_to_share_without_another_account(self):
+        self.assertNotIn("Share", self.said()[0])
+
+    def test_only_when_it_is_signed_out_and_somebody_is_there(self):
+        self.assertEqual(self.said(state="ready"), ("", []))
+        self.assertEqual(self.said(terminal=False), ("", []))
+
+    def test_a_sign_in_that_failed_is_said(self):
+        with self.assertRaises(cli.Trouble):
+            self.said(code=1)
+
+
+@unittest.skipUnless(LINUX, "for Linux")
 class StopUnit(unittest.TestCase):
     """While the VM goes off, a stop asked of systemd would wait for the one who asks."""
 

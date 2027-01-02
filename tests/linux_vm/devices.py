@@ -22,8 +22,12 @@ kept, asked = Path("%s/serve.json"), sys.argv[1:]
 me = {"DNSName": "%s.", "UserID": 1, "TailscaleIPs": ["100.64.0.1"]}
 if asked[:1] == ["set"]:
     Path("%s/operator").write_text(asked[1])
+elif asked[:1] == ["up"]:
+    print("To authenticate, visit:\\n\\n\\thttps://login.tailscale.com/a/made-up", file=sys.stderr)
+    Path("%s/signed-out").unlink()
 elif asked[:1] == ["status"]:
-    said = {"Version": "1.99.0", "BackendState": "Running", "Self": me}
+    out = Path("%s/signed-out").exists()
+    said = {"Version": "1.99.0", "BackendState": "NeedsLogin" if out else "Running", "Self": {"DNSName": ""} if out else me}
     if "--peers=false" not in asked:
         said |= {"User": {"1": {"LoginName": "%s"}}, "Peer": {"k": {"DNSName": "laptop.made-up.ts.net.", "UserID": 1, "TailscaleIPs": ["100.64.0.2"]}}}
     print(json.dumps(said))
@@ -36,7 +40,7 @@ elif asked[:1] == ["serve"] and asked[-1] == "off":
     kept.write_text("{}")
 else:
     sys.exit("not known here")
-''' % (STATE, HOST, STATE, LOGIN, HOST)  # fmt: skip
+''' % (STATE, HOST, STATE, STATE, STATE, LOGIN, HOST)  # fmt: skip
 bad = []
 
 
@@ -92,6 +96,14 @@ def main() -> int:
     subprocess.run(["chown", "persistence:persistence", STATE], check=True)
     PROGRAM.write_text(FAKE)
     PROGRAM.chmod(0o755)
+    # as the installer for Proxmox leaves it: the devices' account is named, and nobody has signed the VM in yet
+    (STATE / "signed-out").touch()
+    said = host("persistence-harness account early@example.com && persistence-harness connect")
+    check("without somebody at a console, 'connect' only says what to type", "harness connect" in said and "made-up" not in said and "early@example.com" in said, said)
+    said = host("(sleep 12; echo) | script -qec 'persistence-harness connect' /dev/null")
+    check("at the console, 'connect' signs the VM in, says what to click, and then shows the address and a code",
+          0 < said.find("login.tailscale.com/a/made-up") < said.find("Disable key expiry") < said.find("as early@example.com") < said.find("Type this code there"), said[-1800:])
+    host("persistence-harness account --none")
     said = host("persistence-harness connect")
     code = re.search(r"\b([0-9A-Z]{4})-([0-9A-Z]{4})\b", said, re.I)
     check("'connect' shows the address and a code", f"https://{HOST}" in said and code, said)

@@ -74,8 +74,8 @@ SENTENCES = (
      "type ${d.locked.length > 1 ? \"these lines\" : \"this line\"} in the VM's console, then open this page again:"),
     # remote access
     ("Install it from its website and sign in there, then come back.", "The setup guide says how to install it in this VM."),
-    ("Open Tailscale from its icon beside the clock and sign in. Then check again.", "Type “sudo tailscale up” in the VM's console and sign in. Then check again."),
-    ("Switch it on from its icon beside the clock. Then check again.", "Type “sudo tailscale up” in the VM's console. Then check again."),
+    ("Open Tailscale from its icon beside the clock and sign in. Then check again.", "Type “sudo persistence-harness connect” in the VM's text console. It signs the VM in. Then check again."),
+    ("Switch it on from its icon beside the clock. Then check again.", "Type “sudo persistence-harness connect” in the VM's text console. Then check again."),
     ("Windows did not allow this for your account. Run this line in PowerShell as administrator, then check again.",
      "Tailscale did not allow this. Type “sudo persistence-harness connect” in the VM's console, then check again."),
     ("Windows did not allow this for your account. Run this line in PowerShell as administrator, then switch off again.",

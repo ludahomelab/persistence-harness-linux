@@ -25,10 +25,12 @@ HOST = paths.DATA / "host" / "host.json"
 SETTINGS = paths.DATA / "settings.json"
 SETUP = "https://tailscale.com/docs/install/debian"
 MACHINES = "https://login.tailscale.com/admin/machines"
+NAMES = "https://login.tailscale.com/admin/dns"
+PROGRAM = Path("/usr/bin/tailscale")
 TAILSCALE = {
     "not_installed": f"Tailscale is not installed in this VM yet. Tailscale's own steps for Debian: {SETUP}",
-    "signed_out": "Tailscale is not signed in yet. Type:  sudo tailscale up",
-    "off": "Tailscale is switched off. Type:  sudo tailscale up",
+    "signed_out": "This VM is not signed in to Tailscale yet. Type in its text console:  sudo persistence-harness connect",
+    "off": "Tailscale is switched off. Type in the VM's text console:  sudo persistence-harness connect",
     "starting": "Tailscale is still starting. Try again in a moment.",
     "needs_approval": "Tailscale waits until this VM is approved on its website, on the page Machines.",
     "too_old": "This Tailscale is too old. Type:  sudo apt update && sudo apt install tailscale",
@@ -173,7 +175,7 @@ def _switched_on() -> str:
 def _own_login() -> str:
     """The Tailscale account of this VM, or "" when it cannot be told."""
     try:
-        done = subprocess.run(["/usr/bin/tailscale", "status", "--json"], capture_output=True, text=True, timeout=20, check=False)
+        done = subprocess.run([str(PROGRAM), "status", "--json"], capture_output=True, text=True, timeout=20, check=False)
         said = json.loads(done.stdout)
         return str(said["User"][str(said["Self"]["UserID"])]["LoginName"]).lower()
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
@@ -195,10 +197,37 @@ def _who_may_ask() -> None:
     say("    3. Type here once more:  sudo persistence-harness connect")
 
 
+def _sign_in() -> None:
+    """The VM's own way into Tailscale, and what is clicked on its website once. Only with somebody at this console."""
+    if not PROGRAM.exists() or not sys.stdin.isatty() or owner("/api/remote")["state"] not in ("signed_out", "off"):
+        return
+    say("This VM signs in to Tailscale now, with an account of its own.")
+    say("Open the address below on your computer, best in a private window, and sign in with the VM's account.")
+    if subprocess.run([str(PROGRAM), "up", f"--operator={paths.HARNESS}"], check=False).returncode:
+        raise Trouble("Tailscale did not sign in. Its words are above. To try it again, type the same command.")
+    until = time.monotonic() + 30
+    while owner("/api/remote")["state"] in ("signed_out", "off", "starting") and time.monotonic() < until:
+        time.sleep(1.5)
+    also = owner("/api/remote").get("also")
+    say()
+    say("Once, on Tailscale's website, in that same window:")
+    say(f"    1. {NAMES} : MagicDNS and HTTPS Certificates are on.")
+    say(f"    2. {MACHINES} : the three dots beside this VM, Disable key expiry.")
+    if also:
+        say("    3. The same three dots, Share, and copy the link. Open it in your usual window, where you are signed in")
+        say(f"       as {also}, and accept it.")
+    try:
+        input("Press Enter when that is done. ")
+    except EOFError:
+        pass
+    say()
+
+
 def connect(given) -> int:
     """The address for the other computers, and a code that lets the next one in."""
-    if Path("/usr/bin/tailscale").exists():  # (it may change its own address there, and nothing else of the VM)
-        subprocess.run(["/usr/bin/tailscale", "set", f"--operator={paths.HARNESS}"], capture_output=True, check=False)
+    _sign_in()
+    if PROGRAM.exists():  # (it may change its own address there, and nothing else of the VM)
+        subprocess.run([str(PROGRAM), "set", f"--operator={paths.HARNESS}"], capture_output=True, check=False)
     address = _switched_on()
     _who_may_ask()
     offer = owner("/api/devices/add", "POST")["offer"]

@@ -209,6 +209,11 @@ than all of that, two VMs are better.
 - **DHCP only.** The address of a VM is better fixed in the router, where the other addresses are. The script shows it at the end.
 - **The VM's Tailscale account is another one than that of the owner's devices** in the guide's main way (asked for). `connect` says before it
   shows a code which accounts can use it. Letting an account in stays with the VM's console.
+- **The script puts Tailscale into the VM and lets the devices' account in, but signs nothing in.** The sign-in belongs to the VM's own account and
+  to a person, so it is the one line that is left: `connect`, which takes the owner through it. Tailscale comes by its own script, as in the
+  guide. If it cannot be loaded, the VM is ready all the same.
+- **When Proxmox refuses a question of the script, its own words are shown.** The first version took a missing answer for "there is no network
+  bridge", while it had asked for a node in small letters whose name has capitals.
 - **Its tests run on a real Proxmox VE,** installed from Proxmox's own ISO in a VM of GitHub's machines.
 
 ## Left out

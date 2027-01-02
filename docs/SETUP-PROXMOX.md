@@ -22,14 +22,20 @@ minutes. By hand they take about an hour. Steps 6 and 7 are yours in both cases.
    | Network bridge, VLAN | Leave the VLAN empty for no tag. That network needs DHCP and internet |
    | Storage | Those that can hold a VM's disk, with their free space |
    | Your account, your password | For the text console and `sudo`. Never `user`, that is the AI's name |
+   | Your own devices | The Tailscale account of your computers, when it is not the VM's. It can stay empty |
    | Is this right? | All of it on one page, with the values of step 2: memory, cores, processor type, disk. Choose a line to change it, or **Yes, make the VM now** |
 
 4. Leave the window open until it says that the VM is ready. Then go on with [step 6](#6-let-your-other-computers-in).
 
+**A new VM in place of one that you have?** Both can be there at the same time. Give the new one another hostname, which also keeps the two
+apart in Tailscale and in your router. It gets its own ID by itself. Look whether all is well in the new one, and only then delete the old
+one in Proxmox (**More**, **Remove**) and take it out of Tailscale's **Machines**. The script never touches an older VM. Runs, models and
+connections to other AIs stay in the old VM and are not carried over.
+
 Run the same line again for each further VM. Each one is new, with an ID, a network card and an identity of its own. Nothing is cloned.
 
 **What it does.** It takes Debian's own ready image, checks it against Debian's checksum, makes the VM with the settings of step 2, brings
-Debian up to date, and runs the same installer as step 5. **The text console (xterm.js) works from the first start,** so nothing is typed
+Debian up to date, runs the same installer as step 5, and puts Tailscale in, without signing it in. **The text console (xterm.js) works from the first start,** so nothing is typed
 into noVNC.
 
 - **On Proxmox** it only makes this one VM. It changes no other VM, no storage, no network and no program there, and leaves no file behind.
@@ -204,55 +210,45 @@ The page is not on your home network and never on the internet. Tailscale makes 
 
 **The VM gets a Tailscale account of its own.** Your computers stay signed in to yours, and you let your account in here. Then the
 VM sees nothing of your other machines, even if something in it went wrong. (Want the VM in the same account as your computers? That works
-too: leave out parts C and D.)
+too: leave the box for your devices' account empty, and do not share the VM.)
 
-**A. Sign the VM in, to its own account.** In the VM's text console, install Tailscale with its own official script:
+One command in the VM's text console does it with you. Two things come first, and only if you made the VM by hand (the one line did both):
 
-```
-curl -fsSL https://tailscale.com/install.sh | sh
-```
+- Put Tailscale in, with its own official script: `curl -fsSL https://tailscale.com/install.sh | sh`
+- Let your own account in, as Tailscale shows it: `sudo persistence-harness account you@example.com`
 
-```
-sudo tailscale up
-```
-
-Open the address that it shows, on your computer, and sign in there **with the VM's account**. A private window of your browser keeps
-your own sign-in out of the way.
-
-**B. On Tailscale's website, still signed in with the VM's account:**
-
-1. Open **DNS** and check that **MagicDNS** and **HTTPS Certificates** are on.
-2. Open **Machines**, click the three dots beside the VM and choose **Disable key expiry**. Otherwise the VM is signed out after some
-   months (180 days, unless you changed it).
-
-**C. Share the VM with your account.** Click the same three dots, **Share**, then **Copy invite link**, **Copy share link**. Open that link
-where you are signed in to Tailscale with **your** account, and accept it. The VM then shows up among your own machines, marked as shared.
-
-- Your account sees this one VM and nothing else of the VM's account. The VM cannot start a connection to your machines.
-- You need to be Owner, Admin or IT admin on both sides, which you are in accounts that you made yourself.
-- **MagicDNS** has to be on in your account too. The VM is only found under its full name, the one that ends in `.ts.net`.
-
-**D. Let your account in,** in the VM's text console. Type it as Tailscale shows it:
-
-```
-sudo persistence-harness account you@example.com
-```
-
-Only this console can do that. No page and no device that is already in can.
-
-**E. Get the code:**
+**A. Type this in the VM's text console:**
 
 ```
 sudo persistence-harness connect
 ```
 
-It says which accounts may use the code, and shows an address and the code. The code works once, for some minutes. If Tailscale wants
-your agreement first, it shows a link for that: open it with the VM's account.
+**B. Sign the VM in, to its own account.** It shows an address. Open that on your computer and sign in **with the VM's account**. A private
+window of your browser keeps your own sign-in out of the way.
 
-**F. On your Mac or PC,** with Tailscale on, open the address and type the code. A new address can take a minute the first time.
+**C. On Tailscale's website, in that same window,** once for this VM. The console lists these too, and waits for Enter:
 
-**"This Tailscale account is not let in"?** Then the device is signed in with an account that is neither the VM's nor the one from D.
-Do D with the account that the device uses, then E for a new code, and load the page again.
+1. Open **DNS** and check that **MagicDNS** and **HTTPS Certificates** are on.
+2. Open **Machines**, click the three dots beside the VM and choose **Disable key expiry**. Otherwise the VM is signed out after some
+   months (180 days, unless you changed it).
+3. **Share the VM with your account.** Click the same three dots, **Share**, then **Copy invite link**, **Copy share link**. Open that link
+   in your usual window, where you are signed in to Tailscale with **your** account, and accept it. The VM then shows up among your own
+   machines, marked as shared.
+
+- Your account sees this one VM and nothing else of the VM's account. The VM cannot start a connection to your machines.
+- You need to be Owner, Admin or IT admin on both sides, which you are in accounts that you made yourself.
+- **MagicDNS** has to be on in your account too. The VM is only found under its full name, the one that ends in `.ts.net`.
+
+**D. Press Enter in the console.** It says which accounts may use the code, and shows an address and the code. The code works once, for some
+minutes. If Tailscale wants your agreement first, it shows a link for that: open it with the VM's account.
+
+**E. On your Mac or PC,** with Tailscale on, open the address and type the code. A new address can take a minute the first time.
+
+**Which accounts may come in** is said only in this console: `sudo persistence-harness account you@example.com`. No page and no device that
+is already in can do that.
+
+**"This Tailscale account is not let in"?** Then the device is signed in with an account that is neither the VM's nor the one that you let in.
+Type `sudo persistence-harness account` with the account that the device uses, then `connect` for a new code, and load the page again.
 
 The name of the VM and of its Tailscale network go into a public list of certificates. That is how HTTPS works.
 Nobody can open the page because of it.
@@ -503,7 +499,7 @@ it any more. Then disconnect, and make a new one.
 
 - **The page does not open:** is Tailscale on, on the device? Is the VM shared with the account of that device (step 6, C)? Then
   `sudo persistence-harness status`.
-- **"This Tailscale account is not let in":** step 6, D and E.
+- **"This Tailscale account is not let in":** the end of step 6.
 - **"The model does not answer":** the run waits and goes on by itself. Look at the model's computer.
 - **xterm.js stays black:** press Enter. Is there a **Serial Port (serial0)** under **Hardware**? A new serial port needs a
   full shutdown and start, not only a reboot.

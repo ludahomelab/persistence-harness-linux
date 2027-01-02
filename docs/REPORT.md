@@ -147,6 +147,10 @@ a VM on GitHub's machines, not a computer of its own.
 | **Stopped and failed** | Cancelled at each box, stopped with Ctrl+C at each step, the window closed, no address in the VLAN, a wrong image, Proxmox refusing in the middle, the VM switched off under its hands, two at once with the same ID. Nothing stayed, and the VMs, programs, settings and network of that Proxmox were as before. |
 | **While the harness installs** | Without internet it offers to go on where it was. When the window is closed, the installation goes on in the VM. |
 
+**What the first use on a real Proxmox found.** It stopped after the Proxmox ID with "This Proxmox has no network bridge". The node's name there has
+capitals, and the script had asked for it in small letters. The node of the tests was simply called `node`. Repaired on January 1, 2027, and
+now the tests run on a node called `PVE-Node1`.
+
 **Crashes that belong to the test machines, most likely.** In three of about fifty new VMs, all three on Intel machines of GitHub, a program or Debian's kernel in the
 new VM crashed at random. The script stopped and said so each time. A load test of processor, memory and disk on three such machines then found memory that changed by itself on
 one of them, and that was in a VM with none of the guide's settings in question (no balloon, no discard, no iothread, a plain processor type). With the guide's settings it found

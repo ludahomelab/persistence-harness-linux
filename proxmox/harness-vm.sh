@@ -26,7 +26,7 @@ IMAGE=debian-13-generic-amd64.qcow2 # ("genericcloud" has a kernel without the d
 GUIDE=$REPO/blob/main/docs/SETUP-PROXMOX.md
 TITLE="Persistence Harness"
 
-KIND=full NAME='' VMID='' BRIDGE='' VLAN='' STORAGE='' ACCOUNT='' HASH=''
+KIND=full NAME='' VMID='' BRIDGE='' VLAN='' STORAGE='' ACCOUNT='' HASH='' DEVICES=''
 MEMORY=8192 CORES=4 DISK=40 CPU=host ADMIN=yes ONBOOT=1
 WORK='' OURS='' STAGE=asking WHERE='' STATUS_LINE=0 SAID=0 BOOT='' LISTENER='' ANSWER='' WHY='' BOX=''
 NODE=$(uname -n)
@@ -340,6 +340,20 @@ ask_number() { # ask_number <title> <words> <value> <least> <most>
     ANSWER=$word
 }
 
+ask_devices() { # the way in for the owner's own computers
+    local word=$DEVICES
+    while :; do
+        ask "Your own devices" "Your devices reach the harness through Tailscale, which is put into the VM too. The VM signs in there later, with an account of its own.\n\nWhich Tailscale account are your own devices signed in with? For example you@example.com.\n\nLeave it empty if it is the VM's account, or to say it later." "$word" 16
+        word=${ANSWER,,}
+        word=${word//[[:space:]]/}
+        [ -n "$word" ] || break
+        if [[ $word =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+$ ]] && [ ${#word} -le 200 ]; then break; fi
+        tell "Your own devices" "\"$word\" is not the name of a Tailscale account. Type it as Tailscale shows it, such as you@example.com or you@github, or leave it empty."
+        word=$DEVICES
+    done
+    DEVICES=$word
+}
+
 least_memory() { [ "$KIND" = full ] && echo 6144 || echo 2048; }
 
 ask_cpu() {
@@ -357,9 +371,12 @@ settle() { # all of it on one page. Each line can be changed, until you say that
         free=$(awk '/^MemAvailable/ {print int($2 / 1024)}' /proc/meminfo)
         words="Choose a line and press Enter to change it."
         last=()
-        if [ "$KIND" = full ]; then last=(admin "The AI:          $([ "$ADMIN" = yes ] && echo "administrator in its own computer" || echo "no administrator rights")"); fi
+        if [ "$KIND" = full ]; then last=(
+            devices "Your devices:    ${DEVICES:-the VM account of Tailscale, or said later}"
+            admin "The AI:          $([ "$ADMIN" = yes ] && echo "administrator in its own computer" || echo "no administrator rights")"
+        ); fi
         [ "$free" -ge "$MEMORY" ] || words="Careful: this Proxmox has only $free MiB of memory free now."
-        box --notags --default-item "$at" --cancel-button "Stop" --menu "$words" 23 76 14 \
+        box --notags --default-item "$at" --cancel-button "Stop" --menu "$words" 24 76 16 \
             make ">>> Yes, make the VM now" \
             kind "In it:           $([ "$KIND" = full ] && echo "the whole harness" || echo "only Debian, with a snapshot \"clean\"")" \
             name "Hostname:        $NAME" \
@@ -392,6 +409,7 @@ settle() { # all of it on one page. Each line can be changed, until you say that
             storage) ask_storage ;;
             account) ask_account ;;
             password) ask_password ;;
+            devices) ask_devices ;;
             memory)
                 ask_number "Memory" "How much memory the VM has, in MiB. It is fixed: the harness plans with all of it.\n\n8192 is 8 GB. With 12288 the AI's Firefox has more room." "$MEMORY" "$(least_memory)" 1048576
                 MEMORY=$ANSWER
@@ -690,6 +708,10 @@ echo "Ready"'
 HARNESS_STEP='set -eu
 cd "$(getent passwd "$ACCOUNT" | cut -d: -f6)/persistence-harness-linux"
 ./install.sh $MORE
+if ! command -v tailscale > /dev/null; then
+    echo "Installing Tailscale, by its own script"
+    for try in 1 2 3; do ! { curl -fsSL https://tailscale.com/install.sh | sh; } || break; sleep 10; done
+fi
 apt-get clean
 fstrim -a || true'
 
@@ -723,6 +745,14 @@ $HARNESS_STEP"; do
         sleep 3
     done
     done_ "The harness starts by itself"
+    if guest test -x /usr/bin/tailscale; then done_ "Tailscale is in the VM, and waits for its sign-in"; else say " --  Tailscale could not be loaded. Step 6 of the guide says how to put it in."; fi
+    if [ -n "$DEVICES" ]; then
+        if guest persistence-harness account "$DEVICES" >/dev/null; then
+            done_ "Devices of $DEVICES may ask to connect"
+        else
+            say " --  Your devices' account was not taken. Type in the VM:  sudo persistence-harness account $DEVICES"
+        fi
+    fi
 }
 
 keep_clean() {
@@ -760,13 +790,23 @@ farewell() {
     say ""
     say " VM $VMID \"$NAME\" is ready and on.${ip:+ Its address is $ip.}"
     say ""
-    say " Its text console: click VM $VMID in Proxmox, then the little arrow beside Console, xterm.js. Press Enter"
-    say " and sign in as $ACCOUNT. You can copy and paste there."
-    say ""
     if [ "$KIND" = full ]; then
-        say " What is left is yours: let your other computers in (step 6) and add your model (step 7):"
-        say "   $GUIDE"
+        say " Two things are left, and they are yours:"
+        say ""
+        say " 1. Your way in. Click VM $VMID in Proxmox, then the little arrow beside Console, xterm.js. Press Enter,"
+        say "    sign in as $ACCOUNT, and type this line. You can copy and paste there."
+        say ""
+        say "      sudo persistence-harness connect"
+        say ""
+        say "    It signs the VM in to Tailscale, says what to click there, and ends with the address and a code"
+        say "    for your computer."
+        say " 2. Your model. On the page that opens: Run Management, Models."
+        say ""
+        say " More on both, in steps 6 and 7:  $GUIDE"
     else
+        say " Its text console: click VM $VMID in Proxmox, then the little arrow beside Console, xterm.js. Press Enter"
+        say " and sign in as $ACCOUNT. You can copy and paste there."
+        say ""
         say " What comes next (part 3, for both VMs):"
         say "   $REPO/blob/main/docs/TWO-VMS.md"
     fi
@@ -790,6 +830,7 @@ main() {
     ask_storage
     ask_account
     ask_password
+    [ "$KIND" != full ] || ask_devices
     settle
     clear 2>/dev/null || true
     say ""
