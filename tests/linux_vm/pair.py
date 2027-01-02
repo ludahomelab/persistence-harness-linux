@@ -202,13 +202,13 @@ WALLS = (
     "sudo -n env DISPLAY=:1 timeout 5 xdpyinfo >/dev/null 2>&1 && echo other-screen; "
     "sudo -n bash -c 'ls /var/lib/persistence-harness* /proc/1/root/var/lib/persistence-harness* /run/persistence-harness* 2>/dev/null' | head -3; "
     "sudo -n grep -rslE 'from-(1|2)$' /home /root /tmp 2>/dev/null | tr '\\n' ' '; sudo -n pgrep -fa 'nspawn|harness[.]run|guest.py'; "
-    "sudo -n ls /dev | grep -E 'nbd|sd|vd'; sudo -n ip link 2>/dev/null | grep -c mtu; echo walled-$((50+%s))"
+    "sudo -n ls /dev | grep -E 'nbd|sd|vd'; sudo -n ip link 2>/dev/null | grep -c mtu; echo walled-$((50+NUMBER))"
 )
 
 
 def walls() -> int:
     ready()
-    steps(one=[shell(WALLS % 1)], two=[shell(WALLS % 2)])
+    steps(one=[shell(WALLS.replace("NUMBER", "1"))], two=[shell(WALLS.replace("NUMBER", "2"))])
     nudge()
     for who in NUMBERS:
         row = told(f"walled-5{who}", who, 300)
@@ -259,7 +259,8 @@ def stops() -> int:
     frozen = [host(f"grep frozen /sys/fs/cgroup/persistence.slice/{each.box_unit}/cgroup.events") for each in paths.COMPUTERS]
     check("the emergency stop on one side ends both, cuts both off and freezes both computers", gone and frozen == ["frozen 1"] * 2, f"{took:.1f} s; {frozen}; {programs()}")
     ended = until(lambda: (n := one.post("/api/power/emergency-progress")[1]).get("done") and n, 120) or {}
-    check("and says that it worked", ended.get("ok"), json.dumps(ended)[-900:])
+    if not check("and says that it worked", ended.get("ok")):
+        print("\n".join(f"      {line[:900]}" for line in ended.get("lines", [])))
     for side in (one, two):
         status, said = side.start()
         check("(started again after it)", status == 200, json.dumps(said)[:300])
@@ -323,10 +324,18 @@ def checkpoint() -> int:
 
 def update_() -> int:
     ready()
-    update.github("next")
+    update.github("at-the-end")
     now = update.look()
     offer = now.get("update") or {}
     check("the page offers a new version while both work", offer.get("state") == "offer" and offer.get("run"), json.dumps(offer)[:400])
+    update.click(offer.get("run", ""))
+    now = update.how_it_ends()
+    check("a version that is no good is taken back", now.get("state") == "failed", json.dumps(now)[:500])
+    on = until(lambda: boxes() == [True, True], 200)
+    check("and both go on by themselves", on, boxes() if on else how())
+    both_answer(160, "after-the-undone-update")
+    update.github("next")
+    offer = update.look().get("update") or {}
     began = time.monotonic()
     status, said = update.click(offer.get("run", ""))
     now = update.how_it_ends()
@@ -334,13 +343,6 @@ def update_() -> int:
     on = until(lambda: boxes() == [True, True], 200)
     check("both go on by themselves after it", on, boxes() if on else how())
     both_answer(150, "after-the-update")
-    update.github("at-the-end")
-    offer = update.look().get("update") or {}
-    update.click(offer.get("run", ""))
-    now = update.how_it_ends()
-    check("a version that is no good is taken back", now.get("state") == "failed", json.dumps(now)[:500])
-    until(lambda: boxes() == [True, True], 200)
-    both_answer(160, "after-the-undone-update")
     return 0
 
 
