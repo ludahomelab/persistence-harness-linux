@@ -187,14 +187,16 @@ jobs:
         timeout-minutes: 30
         if: ${{ !cancelled() && steps.run.outcome == 'success' }}
         run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py stops'
-      - name: The VM is shut down and started again
-        timeout-minutes: 15
+      - name: The VM is shut down and started again, three times
+        timeout-minutes: 30
         if: ${{ !cancelled() && steps.run.outcome == 'success' }}
         run: |
-          began=$SECONDS; python3 tests/linux_vm/vm.py off; took=$((SECONDS - began))
-          python3 tests/linux_vm/vm.py again
-          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py again'
-          echo "The shutdown with both at work took $took s."; [ "$took" -lt 90 ]
+          for n in 1 2 3; do
+            began=$SECONDS; python3 tests/linux_vm/vm.py off; took=$((SECONDS - began))
+            python3 tests/linux_vm/vm.py again
+            python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py again'
+            echo "The shutdown with both at work took $took s."; [ "$took" -lt 90 ]
+          done
       - name: The power is cut, and comes back
         timeout-minutes: 15
         if: ${{ !cancelled() && steps.run.outcome == 'success' }}

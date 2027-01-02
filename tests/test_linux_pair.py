@@ -46,6 +46,12 @@ class TheServices(unittest.TestCase):
                 first = first.replace(old, new)
             self.assertEqual(first.splitlines(), self.text(f"{name}-2"))
 
+    def test_both_computers_outlast_the_gentle_stop_of_the_runs(self):
+        """When the VM goes off, all that stands after "After" ends later than the page's program, which stops the runs."""
+        after = next(line for line in self.text("ph-app") if line.startswith("After=")).partition("=")[2].split()
+        for one in paths.COMPUTERS:
+            self.assertLessEqual({one.machine_unit, one.box_unit, one.screen_unit}, set(after))
+
     def test_nothing_is_shared(self):
         one, two = (vars(each) for each in paths.COMPUTERS)
         self.assertEqual([key for key in one if one[key] == two[key]], [])
