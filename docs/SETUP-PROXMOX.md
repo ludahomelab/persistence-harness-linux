@@ -122,7 +122,7 @@ On the last tab, leave **Start after created** unticked and click **Finish**.
 - **CPU type host** is what was tested. If your cluster mixes Intel and AMD machines and you want to move the
   VM between them while it runs, choose `x86-64-v3` instead. Proxmox does not promise that such moves work.
 - **40 GB** is enough: the AI's own disk can never grow past 24 GB.
-- **Two models in one run** come with version 1.3.0 of the harness, which is not out yet. Each AI then has a computer and a disk of its own. For that, give the VM
+- **Two models in one run** (since version 1.3.0) each have a computer and a disk of their own. For that, give the VM
   **12288 MiB** or more and **64 GB**: with 8 GB of memory each AI's computer gets only 2 GB, with 12 GB it gets 4, with 16 GB it gets 6. The cores stay as they are.
   For one model at a time nothing changes.
 

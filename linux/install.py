@@ -31,7 +31,7 @@ UNITS = SOURCE / "linux" / "units"
 SYSTEM_UNITS = Path("/etc/systemd/system")
 PACKAGES = (
     "systemd-container qemu-utils nbd-client mmdebstrap e2fsprogs xserver-xorg-core "
-    "xserver-xorg-input-libinput openssh-client python3 python3-venv ca-certificates curl "
+    "xserver-xorg-input-libinput xvfb openssh-client python3 python3-venv ca-certificates curl "
     "dbus libpam-systemd kmod util-linux tzdata"
 ).split()
 SSH_PORT = 2222

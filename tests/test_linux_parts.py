@@ -3,6 +3,7 @@ real Debian 13 virtual machine (tests/linux_vm). All data here is made up."""
 
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -16,6 +17,19 @@ LINUX = sys.platform == "linux"
 if LINUX:
     from linux import again, app_side, cli, neighbours, private, releases, rootd, signing, words
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@unittest.skipUnless(LINUX, "for Linux")
+class WhatTheProgramAsksOf(unittest.TestCase):
+    def test_all_that_the_host_uses_of_dictation_is_there(self):
+        """A merge of a newer version may use more of it, and then the page's program goes on without its models."""
+        host = (ROOT / "app" / "host.py").read_text("utf-8")
+        used = set(re.findall(r"self\.dictation\.([a-z_.]+)", host))
+        self.assertIn("files.tidy", used)
+        for names in used:
+            there = app_side.Dictation()
+            for name in names.split("."):
+                there = getattr(there, name)
 
 
 class Refused(Exception):
@@ -32,7 +46,7 @@ class Words(unittest.TestCase):
 
         pages = [*(ROOT / "ui" / "static").glob("*"), *(ROOT / "app" / "static").glob("*")]
         there = [f.read_text("utf-8") for f in pages if f.suffix in (".js", ".html")]
-        there += [*entry.NOT_LET_IN, *entry.USE_THE_WINDOW, away.NOT_ASKED, devices.WRONG]
+        there += [*entry.OTHER_ACCOUNT, *entry.USE_THE_WINDOW, away.NOT_ASKED, devices.WRONG]
         with mock.patch.dict(sys.modules, {"nacl.public": None}):
             there.append(peer_crypt.missing())
         for old, _ in words.SENTENCES:

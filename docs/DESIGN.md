@@ -58,6 +58,9 @@ the layer under it was swapped:
 | `ph-screen` | ph-screen | The X server on the VM's screen | No network |
 | `ph-box` | numbers that own nothing | The AI's computer | Nothing, see below |
 
+`ph-box-2`, `ph-machine-2` and `ph-screen-2` are the same again for the second model of a pair, and run only while such a run does. Its
+screen is drawn in memory (Xvfb) and is seen on the page only.
+
 `ph-root` is the only part with root's rights that is always there. It is about 400 lines, takes no path, no name and no
 command from anybody, and talks only to the account `persistence` (the kernel tells it who is calling). `ph-update` is not there
 until that account connects to its socket, which is all that can be asked of it.
@@ -103,6 +106,17 @@ addresses by the kernel (`IPAddressDeny` of systemd). If the filter had a mistak
 still not leave.
 
 Only `ph-app` may reach the home network, because the model is there.
+
+## Two models in one run
+
+    the first AI's box ──> its door, its screen, its web filter ──┐
+                                                                  ├── the harness (ph-app)
+    the second AI's box ─> its door, its screen, its web filter ──┘
+
+There is no way between the two boxes. Neither has a network card, neither sees the other's files, programs or screen, and the accounts
+of the one have no rights over what belongs to the other. Each has its own disk in the run, its own notes, files and archive. They only
+have the harness's tool for writing to each other, which marks the text as the other's words. `linux/computers.py` makes the second one ready,
+`linux/paths.py` says what it has of its own.
 
 ## The connection to an AI in another harness
 

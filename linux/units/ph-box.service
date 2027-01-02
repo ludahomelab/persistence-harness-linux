@@ -20,7 +20,7 @@ ExecStart=/usr/bin/systemd-nspawn --quiet --keep-unit --register=no --settings=n
     --drop-capability=CAP_NET_ADMIN,CAP_NET_RAW,CAP_MKNOD,CAP_AUDIT_CONTROL,CAP_AUDIT_WRITE,CAP_SYS_PACCT,CAP_SYS_TTY_CONFIG,CAP_LINUX_IMMUTABLE,CAP_IPC_OWNER \
     --system-call-filter="~@keyring bpf perf_event_open io_uring_setup io_uring_enter io_uring_register userfaultfd kexec_load kexec_file_load open_by_handle_at" \
     --bind=/run/persistence-harness/door:/run/harness/door \
-    --bind-ro=/tmp/.X11-unix:/run/harness/x11
+    --bind-ro=/tmp/.X11-unix/X0:/run/harness/x11/X0
 KillMode=mixed
 TimeoutStartSec=60
 TimeoutStopSec=120

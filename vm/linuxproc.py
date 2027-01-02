@@ -63,7 +63,7 @@ def kill_job() -> int:
 
 
 def add_to_job(_job: int, pid: int) -> None:
-    """A child that was started without _dies_with (asyncio's own) is in the service's group."""
+    """A child that was started by asyncio (the tunnel: egress_proxy.py gives it _dies_with itself)."""
     if created(pid) is None:
         raise OSError(f"process {pid} is not there")
 

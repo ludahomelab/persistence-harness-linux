@@ -100,9 +100,9 @@ POST_HELD = ("Sent, and held outside the model's machine: the model's context is
              "at the first step of the model's next context, which begins after the model's last reply or when "
              "the model ends this one{notice}. Its text is put on the model's machine only when the model asks for it "
              "with post read.")
-POST_NOTICE = {True: '; then the model\'s time line says "post: 1 not read" (or how many), and a pause ends '
+POST_NOTICE = {True: '; then the model\'s time line says "post: 1 unread message" (or how many), and a pause ends '
                      'early',
-               False: '; then the model\'s time line says "post: 1 not read" (or how many); nothing ends a '
+               False: '; then the model\'s time line says "post: 1 unread message" (or how many); nothing ends a '
                       'pause early'}
 
 
@@ -1420,6 +1420,16 @@ def _say_after_stop(
     try:
         facts = stopfacts.gather(s, unread=unread)
         uncertain = isinstance(result, (_UnconfirmedExit, _ExitNotVerified))
+        # The Mac supervisor can outlive the run lock briefly. Only re-read
+        # the final report after a successful normal stop. Never reissue a
+        # command, convert an unknown result, or relax the checks below.
+        if (sys.platform == "darwin" and kind in ("gentle", "gentle_machine")
+                and not unread and not uncertain and not isinstance(result, OwnerError)):
+            for delay in (0.1, 0.2, 0.4, 0.6, 0.7):
+                if facts.thinking.value != "stopping":
+                    break
+                time.sleep(delay)
+                facts = stopfacts.gather(s, unread=unread)
         if uncertain and facts.thinking.value == "stopped":
             facts = stopfacts.Facts(
                 stopfacts.Fact(facts.thinking.name, "unknown", "harness exit was not confirmed"),

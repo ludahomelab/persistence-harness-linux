@@ -53,6 +53,28 @@ than all of that, two VMs are better.
   back afterwards. In the test, another service held on to the half-made disk, and its last files were
   lost without an error.
 
+## Two models in one run
+
+Version 1.3.0 can put two models into one run, which write to each other. On Windows each of them can have a virtual machine.
+
+- **Each of the two gets a computer of its own**, a second box in the same VM, and not a second account in the first one. An AI has
+  `sudo` in its box, so with one box for both, each could read and change all that the other has. The Windows version promises that
+  neither sees the other's notes, files or screen. Two boxes keep that promise.
+- **The two boxes share nothing with each other:** accounts (the second has the next 65536 numbers), disk, screen, door, web filter, log,
+  marks and stop counts. Only the harness reaches both. What one wants to tell the other goes through the harness's own tool.
+- **The second box begins from the same clean system as the first**, by its name, without a copy. So a second computer takes no space until a run has
+  one. A second name for the same file (a hard link) was tried and dropped: the harness refuses such a file on purpose, also in the
+  older version that an update that failed goes back to.
+- **It is there without a question.** On Windows a second machine has to be loaded and built, with an administrator's yes. Here it is a
+  few folders and keys, made when the program starts.
+- **Its screen is drawn in memory** (Xvfb) and seen on the page. The VM has one screen card, and it shows the first AI's desktop, so that
+  the screen in Proxmox stays what it was. A second card would have to be added to every VM by hand.
+- **Memory: 12 GB or more for a VM that is to have a pair.** The harness keeps 3.5 GB for itself and the system and shares the rest. A
+  computer for an AI gets 2 GB with 8 GB in the VM, which is the least, 4 GB with 12 GB, and 6 GB with 16 GB. If both would not fit, the page says so before the run is made.
+- **Disk: each of the two can grow to 24 GB.** They only take what they use. 64 GB for the VM leaves room for both and for the archive.
+- **The emergency stop takes both**, one after the other, and a stop of one side only its own. After a restart of the VM each side goes on
+  only if it was at work.
+
 ## The harness
 
 - **The layer under the harness was swapped, not the harness.** `linux/guest.py` speaks QEMU's language on
@@ -153,6 +175,11 @@ than all of that, two VMs are better.
   does not take a newer version away. `sudo ./install.sh --older` does it on purpose.
 - **Debian's updates stay yours.** An update of the harness installs a Debian package only if one is missing.
 
+- **What has to be known before the click stands beside the button.** A line of the notes that begins with "IMPORTANT:" is shown openly, the others
+  behind "What is new". Pages older than 1.3.0 show all of it there only, so such a line comes first.
+- **While a release is tested, the branch `being-released` stays on its commit.** GitHub's own programs may make a release of a commit with other
+  workflow files than `main` only if a branch or a tag points to it. Without that, a push to `main` in the meantime stopped `1.2.1-2` at the last step.
+
 ## Testing on real hardware with two VMs
 
 - **One Claude Code session, in the VM that is not restarted.** With one in each VM, every restart would end the one that tests it, and two
@@ -211,6 +238,8 @@ than all of that, two VMs are better.
 - **DHCP only.** The address of a VM is better fixed in the router, where the other addresses are. The script shows it at the end.
 - **The VM's Tailscale account is another one than that of the owner's devices** in the guide's main way (asked for). `connect` says before it
   shows a code which accounts can use it. Letting an account in stays with the VM's console.
+  The page that a device with another account gets names the two lines to type there, and with them the program. On Windows it does not name
+  it. Here the other account is most often the owner's own, and only somebody whom Tailscale lets reach the VM sees that page.
 - **The script puts Tailscale into the VM and lets the devices' account in, but signs nothing in.** The sign-in belongs to the VM's own account and
   to a person, so it is the one line that is left: `connect`, which takes the owner through it. Tailscale comes by its own script, as in the
   guide. If it cannot be loaded, the VM is ready all the same.

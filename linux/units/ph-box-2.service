@@ -1,0 +1,45 @@
+# ph-box.service once more, for the second AI of a pair (linux/paths.py, SECOND). What is said there holds here too.
+[Unit]
+Description=Persistence Harness: the second AI's computer
+BindsTo=ph-root.service
+# (after ph-machine-2.service, which serves its disk: when the VM goes off, the box ends first)
+After=ph-root.service ph-screen-2.service ph-machine-2.service
+Requires=ph-screen-2.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+# (a box that was ended by force leaves this mount behind, and then none begins again)
+ExecStartPre=-/bin/sh -c "umount /run/systemd/nspawn/unix-export/ai-computer-2 2>/dev/null"
+ExecStart=/usr/bin/systemd-nspawn --quiet --keep-unit --register=no --settings=no --boot \
+    --directory=/run/persistence-harness-box-2/root --machine=ai-computer-2 \
+    --private-users=720961536:65536 --private-users-ownership=map \
+    --private-network --resolv-conf=off --timezone=off --link-journal=no \
+    --drop-capability=CAP_NET_ADMIN,CAP_NET_RAW,CAP_MKNOD,CAP_AUDIT_CONTROL,CAP_AUDIT_WRITE,CAP_SYS_PACCT,CAP_SYS_TTY_CONFIG,CAP_LINUX_IMMUTABLE,CAP_IPC_OWNER \
+    --system-call-filter="~@keyring bpf perf_event_open io_uring_setup io_uring_enter io_uring_register userfaultfd kexec_load kexec_file_load open_by_handle_at" \
+    --bind=/run/persistence-harness/door-2:/run/harness/door \
+    --bind-ro=/tmp/.X11-unix/X1:/run/harness/x11/X0
+KillMode=mixed
+TimeoutStartSec=60
+TimeoutStopSec=120
+SuccessExitStatus=133
+Restart=no
+Slice=persistence.slice
+Delegate=yes
+StandardOutput=null
+StandardError=journal
+DevicePolicy=closed
+DeviceAllow=char-pts rwm
+# (systemd-nspawn makes these two names in the box, and "m" is only for the making: nothing can open them)
+DeviceAllow=/dev/net/tun m
+DeviceAllow=/dev/fuse m
+# (its network is its own and holds nothing but its own loopback, which the way to the web comes through; this is
+# the second lock, should it ever get a card)
+IPAddressDeny=any
+IPAddressAllow=localhost
+TasksMax=8192
+CPUWeight=50
+IOWeight=50
+OOMScoreAdjust=600
+LimitCORE=0
+LimitMEMLOCK=64M

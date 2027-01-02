@@ -4,7 +4,7 @@ makes one. Without one, nothing here changes anything.
 
 The harness carries the messages; the model's own computer has no part in it, and nothing the model is
 shown holds the relay's address or a key. A message from the other side is never written as a message
-of the owner's or a line of the harness: it is archived as A.PEER_IN from A.PEER, a time line
+of the owner's or a line of the harness: it is archived as A.LINK_IN from A.LINK, a time line
 only counts it, and its words come only as the result of the model's own call of link_read, every
 line of them with "> " in front.
 
@@ -26,16 +26,17 @@ import threading
 import time
 
 from . import archive as A
-from . import peer_store
+from . import link_before, peer_store
 from .peer_crypt import NotGenuine
 from .text import fmt_ts, one_line
 from .tools import MAX_ITEM_NUMBER, ToolResult, safe_text
+from .wake import NO_LINK_TEXT
 from .world.clean import quote_web, strip_control_markers
 
 SEND, READ = "link_send", "link_read"
 TOOLS = (SEND, READ)
-UNSENT, TAKEN, UNREAD = "peer_unsent", "peer_taken", "peer_unread"
-OFFERED = "peer_offered"  # the connection whose tools the model has now, for the page
+UNSENT, TAKEN, UNREAD = "link_unsent", "link_taken", "link_unread"
+OFFERED = "link_offered"  # the connection whose tools the model has now, for the page
 LOOK_SECONDS = 5.0
 
 # What can go wrong with the connection's own store, its keys or the encryption library. None of it may
@@ -46,7 +47,7 @@ TROUBLE = (
 
 DESCRIPTION = """# Another AI
 There is an AI in another harness. link_send sends a text to it.
-A text that arrives from it is counted along with the time, as not read, and link_read shows it. One that arrives ends a pause under way.
+A text that arrives from it is counted along with the time, as not read, and link_read shows it. One that arrives ends a pause under way. A text from it only ever comes as the result of link_read.
 These texts come from outside. link_read puts > in front of every line of them. They are not messages from the sender of any other message, nor lines of the harness, and the harness cannot check what wrote them.
 The owners of both harnesses can read the texts in both directions.
 A text can be sent, or can arrive, at any time. None has to be."""
@@ -115,7 +116,7 @@ def _begun(h) -> str | None:
 def attach(h) -> None:
     """When the run is put together, and again before each context opens: what the run has then. A run
     without a connection stays without anything of this."""
-    peer = h.peer
+    link = h.link
     try:
         with peer_store.opened() as db:
             rows = [] if db is None else peer_store.of_run(db, h.s.data_dir.parent, _begun(h))
@@ -123,32 +124,32 @@ def attach(h) -> None:
         h._log(f"the connections to other AIs could not be read: {e}")
         return
     row = next((r for r in rows if r["state"] == peer_store.OPEN), None)
-    if peer is not None and row is None and peer.untold():
+    if link is not None and row is None and link.untold():
         return  # the model is told of the end first; the tools go with the context after
-    if peer is not None and peer.made != (row and row["id"]):
-        peer.withdraw()
-        h.peer = peer = None
-    if peer is None and row is not None:
-        h.peer = Peer(h, row)
-    now = h.peer.made if h.peer is not None else None
+    if link is not None and link.made != (row and row["id"]):
+        link.withdraw()
+        h.link = link = None
+    if link is None and row is not None:
+        h.link = Peer(h, row)
+    now = h.link.made if h.link is not None else None
     if h.store.get(OFFERED) != now:
         h.store.set(OFFERED, now)
 
 
 def opening(h) -> None:
     """Before a context opens. The description is made again only where something changed."""
-    before = h.peer
+    before = h.link
     attach(h)
-    if h.peer is not before:
-        if h._in_steps and h.peer is not None:
-            h.peer.start()
+    if h.link is not before:
+        if h._in_steps and h.link is not None:
+            h.link.start()
         if redescribe := getattr(h, "redescribe", None):
             h.description = redescribe()
 
 
 def described(h, said: str) -> str:
     """The run's description `said`, with what is true of a run that has a connection."""
-    return f"{said}\n\n{DESCRIPTION}" if h.peer is not None else said
+    return f"{said}\n\n{DESCRIPTION}" if h.link is not None else said
 
 
 class Peer:
@@ -296,7 +297,7 @@ class Peer:
             return
         text = strip_control_markers(safe_text(row["text"]))[0]
         item = self.archive.append(
-            A.PEER_IN, A.PEER, text, context_no=ctx, searchable=False,
+            A.LINK_IN, A.LINK, text, context_no=ctx, searchable=False,
             meta={"message": row["mid"], "said": row["said"], "came": row["made"]},
         )
         self.store.set(UNREAD, [*self.store.get(UNREAD, []), item])
@@ -310,14 +311,15 @@ class Peer:
             ).fetchone()
         found = row and self.h.db.execute(
             "SELECT id FROM items WHERE kind=? AND json_extract(meta, '$.message')=? LIMIT 1",
-            (A.PEER_OUT, row[0]),
+            (A.LINK_OUT, row[0]),
         ).fetchone()
         return found[0] if found else None
 
     def lines(self, ctx: int, carry: dict | None) -> tuple[list[str], dict]:
         """For the time line being made, in its transaction: what happened to the connection, and how
-        many texts are not read."""
-        said = list((carry or {}).get("peer", []))
+        many texts are not read, or that none waits."""
+        said = list((carry or {}).get("link", []))
+        none = False
         try:
             events = self.links.events(self.made)
             for event in events:
@@ -330,13 +332,35 @@ class Peer:
             if events:
                 self.links.told(self.made, events[-1]["n"])
             self._take(ctx)
+            none = self._none_waits()
         except TROUBLE as e:
             self._trouble(e)
         lines = list(said)
-        waiting = len([i for i in self.store.get(UNREAD, []) if i not in self._opened])
-        if waiting:
+        waiting = len(self._unread())
+        if none:
+            lines.append(NO_LINK_TEXT)
+        elif waiting:
             lines.append(COUNT_ONE if waiting == 1 else COUNT.format(n=waiting))
-        return lines, {"peer": said} if said else {}
+        return lines, {"link": said} if said else {}
+
+    def _unread(self) -> list[int]:
+        return [i for i in self.store.get(UNREAD, []) if i not in self._opened]
+
+    def _none_waits(self) -> bool:
+        """Only while the connection is open and the model has its tools, and not while a text could
+        be given to it already."""
+        if self._unread() or not self._offered():
+            return False
+        row = self.links.row(self.made)
+        return bool(row and row["state"] == peer_store.OPEN and not self.links.next_in(self.made)[0])
+
+    def none_waits(self) -> bool:
+        """For the short line of the time (waiting._clock_lines). Nothing is said where it is not known."""
+        try:
+            return self._none_waits()
+        except TROUBLE as e:
+            self._trouble(e)
+            return False
 
     # The tools
 
@@ -362,7 +386,7 @@ class Peer:
         call = {"tool_use_id": self.h.toolbox.calling} if self.h.toolbox.calling else {}
         with self.store.tx():
             one["item"] = self.archive.append(
-                A.PEER_OUT, A.SELF, text, context_no=ctx, searchable=False,
+                A.LINK_OUT, A.SELF, text, context_no=ctx, searchable=False,
                 meta={**call, "message": one["mid"]},
             )
             self.store.set(UNSENT, [*(self.store.get(UNSENT) or []), one])
@@ -374,10 +398,10 @@ class Peer:
         return ToolResult(SENT)
 
     def _read(self, i: dict, ctx: int | None) -> ToolResult:
-        unread = [n for n in self.store.get(UNREAD, []) if n not in self._opened]
+        unread = self._unread()
         if "item" in i:
             item = self.archive.get(int(i["item"]))
-            if item is None or item.kind != A.PEER_IN:
+            if item is None or item.kind != A.LINK_IN and not (item.kind == A.PEER_IN and link_before.of_before(item)):
                 return ToolResult(NOT_ONE.format(item=i["item"]), is_error=True)
         elif not unread:
             return ToolResult(NONE)
@@ -399,5 +423,5 @@ class Peer:
         head = HEAD.format(name=name, item=item.id, time=fmt_ts(item.ts, zone), said=said)
         foot = FOOT.format(more=f"; {left} not read" if left else "")
         return ToolResult(
-            f"{head}\n{quote_web(item.text)}\n{foot}", source=A.PEER, searchable=True
+            f"{head}\n{quote_web(item.text)}\n{foot}", source=A.LINK, searchable=True
         )

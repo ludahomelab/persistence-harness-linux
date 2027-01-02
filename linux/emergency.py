@@ -66,12 +66,12 @@ def ways_out(seen: dict, keeper: bool = False) -> list[int]:
     """The web filter and its tunnel. Their keeper (vm/supervise.py) begins none again while the mark is
     there, and the AI's computer ends with it. So it is left, or all that was open there would be lost.
     `keeper`: the mark could not be written, and then it goes, too."""
-    own = str(paths.MACHINE / "egress-python")
-    keys = str(paths.MACHINE / "keys")
+    own = tuple(f"{one.machine}/egress-python/" for one in paths.COMPUTERS)
+    keys = [f"{one.machine}/keys/" for one in paths.COMPUTERS]
     return [
         pid for pid, (image, words) in seen.items()
         if (image.startswith(own) and (keeper or not any(word.endswith("/supervise.py") for word in words)))
-        or (image.endswith("/ssh") and "-R" in words and keys in " ".join(words))
+        or (image.endswith("/ssh") and "-R" in words and any(one in " ".join(words) for one in keys))
     ]  # fmt: skip
 
 
@@ -107,7 +107,8 @@ def marks(seen: dict) -> bool:
     good, mark = True, f"emergency stop at {time.strftime('%Y-%m-%d %H:%M:%S')}{of}\nid {os.urandom(8).hex()}\n"
     places = [(life / "data" / "control" / "emergency", life / "data" / "control" / "stop-generation")
               for life in runs]  # fmt: skip
-    places.append((paths.MACHINE / "emergency-stop.txt", paths.MACHINE / "run" / "stop-generation"))
+    places += [(one.machine / "emergency-stop.txt", one.machine / "run" / "stop-generation")
+               for one in paths.COMPUTERS if one is paths.FIRST or one.machine.is_dir()]  # fmt: skip
     for file, count in places:
         try:
             _write(file, mark)
@@ -165,26 +166,28 @@ def main() -> int:
     end(ways_out(seen, not good))
     say("2. The run is ended")
     end(thinking(seen))
-    say("3. The AI's computer is frozen")
-    status, why = ask("status")
-    if status and status["on"] and not status["frozen"]:
-        frozen, why = ask("freeze")
-        if frozen is None:
-            say(f"  not frozen ({why}), so it is ended")
-            ask("off")
+    say("3. The AI's computer is frozen, and the second one if there is one")
+    for one in paths.COMPUTERS:
+        status, why = ask("status", computer=one.number)
+        if status and status["on"] and not status["frozen"]:
+            frozen, why = ask("freeze", computer=one.number)
+            if frozen is None:
+                say(f"  not frozen ({why}), so it is ended")
+                ask("off", computer=one.number)
     end(ways_out(programs(), not good))  # (its keeper may have begun a new one in the meantime)
     time.sleep(0.5)
     end(thinking(programs()))
     time.sleep(0.5)
     left = programs()
-    status, why = ask("status")
+    found = [ask("status", computer=one.number) for one in paths.COMPUTERS]
+    unknown = next((why for status, why in found if status is None), None)
     still = [name for name, there in (
         ("a program of a run", thinking(left)),
         ("a way out of the AI", ways_out(left, not good)),
-        ("the AI's computer", status is not None and status["on"] and not status["frozen"]),
+        ("the AI's computer", any(status is not None and status["on"] and not status["frozen"] for status, _ in found)),
     ) if there]  # fmt: skip
-    if status is None:
-        say(f"RESULT: NOT KNOWN whether the AI's computer still works: {why}. Shut the VM down in Proxmox.")
+    if unknown is not None:
+        say(f"RESULT: NOT KNOWN whether the AI's computer still works: {unknown}. Shut the VM down in Proxmox.")
         return 1
     if still:
         say(f"RESULT: NOT everything is stopped. Still there: {', '.join(still)}. Shut the VM down in Proxmox.")

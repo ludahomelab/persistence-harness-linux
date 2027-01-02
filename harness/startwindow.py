@@ -710,6 +710,8 @@ def _host_note(s):
         return ""
     if (left := free - profile.memory_mb) >= kept_free(s):
         return ""
+    if sys.platform == "darwin":
+        return f"The virtual machine would leave {max(0, left) / 1024:.1f} GB free. Your Mac may slow down."
     return (
         f"Once the computer of this run has its memory, {max(0, left) / 1024:.1f} GB stay free for "
         "Windows, your other programs and the model. The PC may become slow."
@@ -907,6 +909,7 @@ def _start_fresh(s, vm, began, say):
     say("Starting the model's machine...")
     command = [
         *power.vm_script_command(vm.scripts / "start.ps1"),
+        *power.which_machine(vm),
         "-Internet",
         "-ShownTimezone",
         s.shown_timezone,
@@ -919,6 +922,8 @@ def _start_fresh(s, vm, began, say):
         command.extend(
             ["-ProfileCpus", str(profile.cpus), "-ProfileMemoryMB", str(profile.memory_mb)]
         )
+    if sys.platform == "darwin":
+        command = [sys.executable, "-m", "macos.machine", os.fspath(s.data_dir.parent), began]
     code = _launch_machine(s, vm, began, command, say)
     if code is None:
         return False
@@ -962,8 +967,8 @@ def _prepare(folder, began, machine_folder, say):
     if vm and (
         not vm.scripts
         or power.place_doubt(vm)
-        or not machine_folder
-        or not _same_folder(machine_folder, vm.root)
+        or not (read := power.folder_of_start(vm, machine_folder))
+        or not _same_folder(read, vm.root)
     ):
         say("The machine of this run is not the one this start was made for.")
         return False

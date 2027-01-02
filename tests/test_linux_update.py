@@ -598,6 +598,13 @@ class Page(Folders):
             stop.assert_not_called()
         self.assertIn("Second run was started", self.updates._fault)
 
+    def test_what_has_to_be_known_before_the_click_stands_beside_the_button(self):
+        says = updates_here.Updates._before_the_click
+        self.assertEqual(says("- New.\n- IMPORTANT: a run cannot go back.\n- More."), "A run cannot go back.")
+        self.assertEqual((says(""), says("- New. IMPORTANT: no line of its own.")), ("", ""))
+        now = json.loads((ROOT / "linux" / "release.json").read_text("utf-8"))
+        self.assertEqual(says(now["notes"]) != "", "IMPORTANT" in now["notes"])
+
     def test_the_new_version_says_that_it_is_there(self):
         transaction.outcome(True, "1.2.1-1", "Your runs and settings are as they were.")
         now = self.updates.look()
@@ -628,7 +635,7 @@ class GoesOn(unittest.TestCase):
 
             with self.subTest(name), tempfile.TemporaryDirectory() as at, mock.patch.object(again, "FILE", Path(at, "at-work.json")), \
                     mock.patch.object(again, "life_settings"), mock.patch.object(again, "harness_running", lambda _: False), \
-                    mock.patch.object(again, "_counts", lambda _, counts=counts: f"{counts[0]}-8bb7a016+3-b1262e16"), mock.patch.object(again.subprocess, "run", stop), \
+                    mock.patch.object(again, "_counts", lambda _, counts=counts: f"{counts[0]}-8bb7a016+3-b1262e16"), mock.patch.object(again.subprocess, "Popen", stop), \
                     mock.patch.object(again, "Control", lambda _, emergency=emergency: mock.Mock(emergency=lambda: emergency)), \
                     mock.patch.object(again.time, "sleep"):  # fmt: skip
                 again._write({"life": "/x", "counts": "5-8bb7a016+3-b1262e16", "by": 1})

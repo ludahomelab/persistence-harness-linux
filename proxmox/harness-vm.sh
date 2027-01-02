@@ -411,12 +411,12 @@ settle() { # all of it on one page. Each line can be changed, until you say that
             password) ask_password ;;
             devices) ask_devices ;;
             memory)
-                ask_number "Memory" "How much memory the VM has, in MiB. It is fixed: the harness plans with all of it.\n\n8192 is 8 GB. With 12288 the AI's Firefox has more room.\n\nFor two models in one run, which version 1.3.0 of the harness brings: 12288 or more." "$MEMORY" "$(least_memory)" 1048576 14
+                ask_number "Memory" "How much memory the VM has, in MiB. It is fixed: the harness plans with all of it.\n\n8192 is 8 GB. With 12288 the AI's Firefox has more room.\n\nFor two models in one run: 12288 or more." "$MEMORY" "$(least_memory)" 1048576 13
                 MEMORY=$ANSWER
                 ;;
             cores) ask_number "Processor cores" "How many cores of the processor the VM may use." "$CORES" 1 "$(nproc)"; CORES=$ANSWER ;;
             cpu) ask_cpu ;;
-            disk) ask_number "Disk" "How big the VM's disk can get, in GB. The AI's own disk never grows past 24 GB in it.\n\nFor two models in one run, which version 1.3.0 of the harness brings: 64. It can also be made bigger later, in Proxmox." "$DISK" 32 4000 14; DISK=$ANSWER ;;
+            disk) ask_number "Disk" "How big the VM's disk can get, in GB. The AI's own disk never grows past 24 GB in it.\n\nFor two models in one run: 64. It can also be made bigger later, in Proxmox." "$DISK" 32 4000 14; DISK=$ANSWER ;;
             onboot) ONBOOT=$((1 - ONBOOT)) ;;
             admin) [ "$ADMIN" = yes ] && ADMIN=no || ADMIN=yes ;;
         esac

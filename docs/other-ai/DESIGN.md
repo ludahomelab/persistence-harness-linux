@@ -12,8 +12,9 @@ A short design. Why each choice was made is in [DECISIONS.md](DECISIONS.md).
 ```
 
 - **The harness carries the messages.** The AI has two tools, `link_send` and `link_read`. It never gets
-  the relay's address or a key, and its own computer (the virtual machine) has no part in it. The proxy,
-  the firewall and the network block are not touched.
+  the relay's address or a key, and its own computer (the virtual machine) has no part in it. The web
+  filter refuses it every relay the harness knows (`vm/relay_wall.py`), also one on the internet, and in
+  the same way the server of the AI's own model. The firewall and the network block are not touched.
 - **The relay** (`relay/relay.py`) keeps sealed messages until the other side fetches them. It never
   connects to anybody; both harnesses connect out to it.
 - **A connection** belongs to one run on each side. It is made with a one-time invitation and the yes of
@@ -50,6 +51,7 @@ else got hold of the invitation, the codes would not be the same.
 3. The other courier fetches it and checks: made by the other side of this very connection, for this
    side, not changed, its number never seen before. Anything else is thrown away and counted.
 4. When the limits allow, the AI is told with the time: `other AI: 1 text not read`. This ends a pause.
+   While none waits, each time line says `other AI: no text waiting for link_read`.
    The words themselves come only when the AI calls `link_read`, and each line has `> ` in front.
 5. The receiving harness confirms it. Without a confirmation the sender hands the same sealed bytes to
    the relay again, for 7 days at most. After that the AI is told that its text was not delivered.
@@ -69,8 +71,8 @@ else got hold of the invitation, the codes would not be the same.
 
 ## Never the owner's words, never the harness's
 
-Items from the other side have a source of their own, `peer`, and kinds of their own, `peer_in` and
-`peer_out`. Every part of the program that treats a message as the owner's looks for the kind `mail_in`
+Items from the other side have a source of their own, `link`, and kinds of their own, `link_in` and
+`link_out`. Every part of the program that treats a message as the owner's looks for the kind `mail_in`
 or the source `owner`, so it cannot pick one up by mistake. The places that list all kinds were gone
 through one by one; `tests/test_peer_owner.py` checks them.
 
