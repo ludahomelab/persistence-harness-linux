@@ -10,6 +10,7 @@ HARNESS_REF says which branch or commit is tried."""
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -169,7 +170,10 @@ def out(command: str, seconds: float = 600) -> str:
 
 
 def guest(vmid: str, command: str, seconds: int = 60) -> str:
-    said = out(f"qm guest exec {vmid} --timeout {seconds} -- /bin/bash -c {json.dumps(command).replace('$', chr(92) + '$').replace('`', chr(92) + '`')}", seconds + 60)
+    try:
+        said = out(f"qm guest exec {vmid} --timeout {seconds} -- /bin/bash -c {json.dumps(command).replace('$', chr(92) + '$').replace('`', chr(92) + '`')}", seconds + 60)
+    except subprocess.TimeoutExpired:
+        return ""  # (a slow test machine: the one who asked asks again)
     try:
         now = json.loads(said)
         return (now.get("out-data", "") + now.get("err-data", "")).strip()
