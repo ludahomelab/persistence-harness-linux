@@ -27,7 +27,7 @@ There are four kinds of proof here, and they are not worth the same:
 
 ### What passed in the real VM
 
-362 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
+More than 750 checks, all passed in the last round ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-vm.yml)).
 
 | Part | What was shown |
 |---|---|
@@ -42,7 +42,7 @@ There are four kinds of proof here, and they are not worth the same:
 | **An update** | The version from before Link (`9882947`) was installed, and made a run, a file in the AI's computer and a checkpoint. This version was installed over it. All of the run was there, it went on in the same computer, and the old checkpoint could be loaded. While a run was at work the installer refused, and changed nothing. |
 | **An update from the page** | From `9dfa407` by hand to this version, then with "Update now" to made-up newer ones, from a made-up GitHub. The page of a second computer offered it, one click there loaded it, stopped the run, installed it, and the run went on by itself with its files: 21 seconds, 4 of them without a page. |
 | **An update that goes wrong** | A damaged download, a lost connection and a full disk: the page said so, and the run never noticed. A run that did not end was not cut. A new version that broke off, one that changed a database and then never showed its page, and a power cut in the middle: each time the version from before was back, byte for byte, with its databases, and the run went on. |
-| **The disks get other numbers** | Runs made by `9dfa407` and by `1.2.1-1`, each with a checkpoint, a planned message and backups on a second disk. Then that disk was put in front of the first one, and the version from before opened no run any more. This version was put in, by hand and with "Update now", and opened them, with everything. So it did after the disks changed places again, and after the whole VM was restored from a copy and its disk connected in another way. The same with the harness's folder on Btrfs. A run whose folder or archive was a copy was refused. A new version that had opened the runs was taken back, and the one from before opened them. |
+| **The disks get other numbers** | Runs made by `9dfa407`, `1.2.1-1` and `1.2.1-2`, each with a checkpoint, a planned message and backups on a second disk. Then that disk was put in front of the first one, and the version from before opened no run any more (`1.2.1-2` did). This version was put in, by hand and with "Update now", and opened them, with everything. So it did after the disks changed places again, and after the whole VM was restored from a copy and its disk connected in another way. The same with the harness's folder on Btrfs. A run whose folder or archive was a copy was refused. A new version that had opened the runs was taken back, and the one from before opened them. |
 | **Who can start an update** | The AI found neither the updater nor the page, and a notice that it made up was only text. Another account of the VM and a device that was not let in were refused. The harness's own account can only ask: an address, a version and options that it sent along were ignored, an older version too. |
 | **The walls** | 20 attempts by the administrator of the box, all refused: the serial port, the disk, the kernel's modules, settings, log, clock and firewall, a network card, a `/proc` of its own, new accounts, and more. No file, program or folder of the harness is visible from the box. |
 | **The network** | The AI reached debian.org. It did not reach the model server, the VM, the router or the VM's own services, neither through the filter nor around it. The filter's own service could not reach them either. |
@@ -60,7 +60,7 @@ and a name. Its certificate was made up and trusted for the test. The other side
 | Part | What was shown |
 |---|---|
 | **The page** | A wrong access key and a certificate that nobody vouches for are refused in words. Inviting and being invited, the same 12 letters on both sides, nothing open before the yes, an invitation that works once. Looked at in a real Firefox, before and while connected. |
-| **Both ways, through a run** | The AI writes with its tool, and the text arrives once. A text that comes ends its pause, and it reads it marked as somebody else's words. |
+| **Both ways, through a run** | The AI writes with its tool, and the text arrives once. A text that comes ends its pause, and it reads it marked as somebody else's words. While none waits, its time line says so. |
 | **The walls** | The harness reaches both relays. The AI's computer reaches neither, in five ways each: through its web filter, around it, by SOCKS, by a tunnel, and straight. For a relay on the internet a public website stood in: open to the AI before it was named as a relay, closed after that by name and by number, while other websites stayed open. |
 | **The keys** | Only the harness's account may open their folder, the access key does not stand there as it is, and no answer of the page holds one. |
 | **Pause, limits, end** | Known on both sides, and the AI is told. After Disconnect the keys are gone. |
@@ -75,9 +75,9 @@ the protected storage of Windows. This version ran beside it in a Debian 13 VM o
 ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-windows.yml)). Each side invited the
 other once. The codes were the same, texts went both ways through a run on each side, one came while the VM's run was stopped, a pause on
 Windows was known in the VM, each side ended one connection, and a used invitation was refused. It was one PC and one home network, so it
-shows nothing about two homes, the internet or https between the two, and no real model wrote. 33 checks passed there.
+shows nothing about two homes, the internet or https between the two, and no real model wrote. 33 checks passed there, for each of these three pairs of versions.
 
-**As a unit:** 346 tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
+**As a unit:** more than 500 tests on Debian's own Python, among them all of Link's own, with relays that lie, copies, changed messages, wrong clocks and floods, and the cloud path: over https with a made-up certificate, the key kept private, plain http to the
 internet refused, and a pause at the daily limit. Finding and approving lessons was tested this way only.
 
 **What it needs, as measured:** the VM's disk held 3.6 GB after the installation. While a run works, the harness takes about 2.3 GB of memory (its search model is
@@ -94,7 +94,7 @@ With 12 GB of memory in the VM, two made-up models, and a computer for each:
 | **Writing to each other** | Both ways, marked as the other's words. It ends a pause. What was written while one side was stopped came after its start. |
 | **Two screens** | Keys for the one arrive in its computer only. The page shows both. |
 | **Stopping** | One side alone while the other works on, both, and both again on. The emergency stop takes both, cuts both off and freezes both computers. So does the second emergency program. |
-| **Off and on** | After a shutdown and after a power cut both go on by themselves, each with its files. |
+| **Off and on** | After three shutdowns in a row and after a power cut both go on by themselves, each with its files. |
 | **A checkpoint** | One side was saved while both worked, and went back to it while the other one worked on. |
 | **Updates** | A new version that is no good was taken back and a good one went in, by a click on the page while both worked. Each time both went on by themselves. |
 | **Beside other runs** | A run with one model works as before. The pair, deleted for good, left nothing of the second computer's disk. |
@@ -120,9 +120,9 @@ lists them with their commits.
 
 With 1.3.0: the tunnel of an AI's computer lived on when its web filter was ended by force, so with two of them the emergency stop said that not everything had
 stopped. (Nothing could pass through it any more.) And the page's program did not take up the list of models again after a start.
-When the VM went off, the second computer could end before the gentle stop of its run. And once in some hundred starts the AI's screen did not come up at all: systemd
+When the VM went off, the second computer could end before the gentle stop of its run. And once in many starts the AI's screen did not come up at all: systemd
 hung up its console for the line that waits for it, in the first moment of the X server, which ended by that. After a restart of the VM the run then did not go on by itself.
-Older versions have that too, and there Start on the page helps. It is not done any more, and a screen that does not come up is tried again.
+Older versions have that too, and there Start on the page helps. It is not done any more (7,500 starts of the screen in a row without that fault), and a screen that does not come up is tried again.
 
 With Link, four faults in Link itself, which came with it from the Windows version, and one gap in the walls around it.
 [FROM-WINDOWS.md](FROM-WINDOWS.md#for-windows-and-mac-what-was-found-in-link-here) lists each with its commit.
@@ -154,7 +154,7 @@ All of them, with reasons, are in [DECISIONS.md](DECISIONS.md). The ones you wou
 - A run that was at work goes on by itself after a restart. There is a switch.
 - The page is reached only through Tailscale.
 - Training data and lessons can be made and downloaded on your own devices, because nobody sits at the VM.
-- The VM should have 8 GB of memory, 4 cores and a 40 GB disk.
+- The VM should have 8 GB of memory, 4 cores and a 40 GB disk. For runs with two models: 12 GB and 64 GB.
 
 Nothing was left for Claude Code to do, so it was not used.
 
@@ -189,8 +189,8 @@ result would install programs on Proxmox and depend on their servers. Nothing wa
 
 - **Most of Proxmox.** Done there by hand, and it worked: making the VM, the installation, Tailscale, opening the page from a second
   Tailscale account, starting a run, and an update by hand (step 11 of the guide) from about `d49a8e8` to `9dfa407`. Not done there: SPICE, snapshots, going back, backups to your backup server, restoring.
-- **"Update now" with a release from the real GitHub.** The first release, `1.2.1-1`, was made by GitHub and read back from its real address, checks
-  included. The click itself was only tried with releases from a made-up GitHub, and not on the real Proxmox. The next version is the first one it can fetch.
+- **"Update now" on the real Proxmox.** In a test VM one click took `1.2.1-2` from the real GitHub into a VM with `1.2.1-1`, in 13 seconds. The run at work was
+  stopped for it, went on by itself, and everything was there after a restart of the VM.
 - **aSPICE on a Mac and virt-viewer on Windows.** The same SPICE screen was read by another SPICE program.
 - **The rest of the real Tailscale:** a phone, a device that is taken out again, a key that ends. In the test machines a made-up one stood in its place.
 - **Link between two homes, over the internet, or with a real VPS** and a certificate from Let's Encrypt. And the pages of Unraid, Synology and

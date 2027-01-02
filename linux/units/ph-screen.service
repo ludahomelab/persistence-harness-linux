@@ -12,7 +12,7 @@ User=persistence-screen
 PAMName=login
 SupplementaryGroups=video input tty
 TTYPath=/dev/tty7
-# (No reset and no hangup of the console by systemd: it does both for the line after the start below, too. Once in some hundred starts that
+# (No reset and no hangup of the console by systemd: it does both for the line after the start below, too. Once in many starts that
 # came in the first moment of the X server, which then ended by the hangup before it had begun.)
 TTYReset=no
 TTYVHangup=no
