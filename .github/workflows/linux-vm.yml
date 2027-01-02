@@ -378,8 +378,16 @@ jobs:
       - name: Two relays beside the VM, one with http and a number, one with https and a name
         run: |
           docker compose -f relay/paste-home.yaml -p home up -d
-          for again in 1 2 3 4 5 6; do RELAY_DOMAIN=relay.made-up.internal docker compose -f relay/paste-vps.yaml -p vps up -d && break; sudo ss -ltnp 'sport = :443'; sleep 10; done
-          sleep 15; docker ps
+          # (Port 443 of GitHub's machine is at times taken for a moment. Docker then leaves a container that runs with no port at all, so it is made anew.)
+          export RELAY_DOMAIN=relay.made-up.internal
+          for again in 1 2 3 4 5 6; do
+            if docker compose -f relay/paste-vps.yaml -p vps up -d; then
+              sleep 15
+              curl -sSk -m 10 --resolve $RELAY_DOMAIN:443:127.0.0.1 https://$RELAY_DOMAIN/health && break
+            fi
+            sudo ss -ltnp 'sport = :443'; docker compose -f relay/paste-vps.yaml -p vps down; sleep 10
+          done
+          docker ps
           mine=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+')
           key() { docker compose -f relay/$1.yaml -p $2 exec -T relay cat /data/access-key.txt; }
           echo "RELAYS=HOME_RELAY=http://$mine:8787 NAME_RELAY=https://relay.made-up.internal KEY=$(key paste-home home) NAME_KEY=$(RELAY_DOMAIN=x key paste-vps vps)" >> "$GITHUB_ENV"
