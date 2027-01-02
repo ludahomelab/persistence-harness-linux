@@ -5,7 +5,7 @@
 [Unit]
 Description=Persistence Harness: the page and the runs
 # (all that a run needs: so it is stopped before any of them when the VM goes off)
-After=dbus.service ph-root.service ph-machine.service ph-box.service ph-screen.service network-online.target tailscaled.service time-sync.target
+After=dbus.service ph-root.service ph-machine.service ph-box.service ph-screen.service ph-machine-2.service ph-box-2.service ph-screen-2.service network-online.target tailscaled.service time-sync.target
 Wants=network-online.target
 
 [Service]

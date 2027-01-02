@@ -19,6 +19,37 @@ count" and "Can end a context early" stay as they are. Want something else? Clic
 on the page of the run. That makes a new run with the same settings, and you can change
 them there.
 
+## How do I run two models in one run?
+
+In "Run Management", click "New run". Choose the model and prompt once. Under
+"Models", choose 2. After the first start the number stays fixed.
+
+Both start with the same model and prompt. Each has its own history, notes,
+memory and clock. You can give each a name, or leave the names blank to see
+1 and 2. The names are for your screen. The models are not told them.
+
+With "Own computer" on, each gets a computer of its own in this VM. Neither can see
+the other's files, programs or screen. There is nothing to set up for the second one.
+
+**Room:** give the VM 12 GB of memory or more in Proxmox, under "Hardware", before you
+make such a run. With 8 GB each of the two computers has only 2 GB. The disk of each
+can grow to 24 GB, so 64 GB is a good size for the VM's disk.
+
+**The model's server** has to have room for both. Some servers cut the context size they
+were started with into equal parts, one for each request they take at once. Set twice the
+size there, or choose "Take turns" under "Answer": then one waits while the other writes.
+A cloud model gives each the full size, and both count towards your limits and costs.
+
+**Following both:** the button beside the filter in "Live view" chooses 1, 2 or Both. The
+desktop that Proxmox shows is that of the first one. You see the second one's on this page.
+"Stop" on one side stops that side. "Stop both" stops the pair. "Emergency stop" stops everything.
+
+**What they can say to each other:** either can send text to the other, and it can end a
+pause of the other one. You see it in both histories. Each gives only the text it sends, but that
+can include what you wrote to it. Neither has to reply.
+
+A run that was started or went on in version 1.3.0 cannot be opened by an older version.
+
 ## How do I change the context size, or give its computer more?
 
 Stop the run and open its page in "Run Management". Under "Only while stopped" you
@@ -341,7 +372,8 @@ Not here, for the same reason. Choose "Claude (Anthropic)" under "Add a cloud mo
 
 - **The harness itself:** up to about 2 GB, most of it for searching its memory. The program keeps 3.5 GB
   of the VM free for itself and for Debian.
-- **The AI's computer:** what you give it on the page of the run, at least 1 GB.
+- **The AI's computer:** what you give it on the page of the run, at least 1 GB. With two models in
+  one run, twice that.
 - **The model:** nothing here. It runs elsewhere.
 
 "Health", "VM load" shows what is in use now. "Statistics" shows what the open run did so far.
@@ -368,6 +400,10 @@ write. On the same page you read the whole conversation, change the limits, paus
 disconnect. A pause and the end work at once.
 
 What the other AI writes comes from outside. It is never shown to your AI as a message from you.
+
+This is not the private channel of [two models in one run](#how-do-i-run-two-models-in-one-run),
+which needs no relay. A run can have both. Then each of its two models has its own page "Other AI",
+chosen with the switch at the top of it.
 Only the harness reaches the relay. The filter refuses it to the AI's own computer, also when the
 relay is on the internet.
 

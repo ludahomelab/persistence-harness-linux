@@ -1,0 +1,31 @@
+# ph-machine.service once more, for the second AI of a pair (linux/paths.py, SECOND). What is said there holds here too.
+[Unit]
+Description=Persistence Harness: the machine's side of the harness, for the second AI
+BindsTo=ph-root.service
+After=ph-root.service network-online.target
+
+[Service]
+User=persistence
+Group=persistence
+ExecStart=/usr/bin/python3 -I /opt/persistence-harness/linux/launch.py 2
+KillMode=mixed
+TimeoutStopSec=60
+Restart=no
+Slice=persistence.slice
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/persistence-harness
+# (the web filter has no business where an update is asked for)
+InaccessiblePaths=-/run/persistence-harness-update
+ProtectHome=yes
+PrivateTmp=no
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+IPAddressAllow=localhost
+IPAddressDeny=0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.168.0.0/16 198.18.0.0/15 224.0.0.0/3 fc00::/7 fe80::/10 ff00::/8 64:ff9b::/96
+CPUWeight=200
+OOMScoreAdjust=-200

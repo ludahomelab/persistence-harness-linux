@@ -57,7 +57,9 @@ class Application:
         self.opening: dict = {}
         self.new_name = "New run"
         self.machine = RunMachine(settings) if machine is None else machine
-        self._seen = (None, 0.0, None)
+        # What sets up the second one (app/second_machine.py). The background host gives it.
+        self.second_computer = None
+        self._seen = self._before = (None, 0.0, None)
         self._turn = threading.Lock()
 
     def launch(self, start: Callable[[], dict]) -> dict:
@@ -73,6 +75,8 @@ class Application:
 
     def other_machine(self, life, folders: Callable[[], dict]) -> dict | None:
         """The registered run whose machine is still on and keeps the shown one from starting."""
+        if self._seen[0] is not life:  # (the two of a pair ask in turn)
+            self._seen, self._before = self._before, self._seen
         shown, when, found = self._seen
         if shown is not life or time.monotonic() - when > LOOK_SECONDS:
             other = startwindow.machine_of_other_run(life.s)
@@ -102,7 +106,7 @@ class Application:
                 setattr(life, _OFF, running)
                 if life._track_command:
                     life._track_command(running[0])
-                self._seen = (None, 0.0, None)
+                self._seen = self._before = (None, 0.0, None)
         return life._wait_and_show(_OFF, STOP_ANSWER_SECONDS, "shutdown")
 
     def info(self, life) -> dict:
@@ -159,7 +163,7 @@ def checkpoints_of(machine: RunMachine, life: Path, backend) -> MachineCheckpoin
 
     def script(*args):
         return subprocess.run(
-            backend.snapshot_command(vm.scripts, *args, "-ForLife", str(life)),
+            backend.snapshot_command(vm.scripts, *power.which_machine(vm), *args, "-ForLife", str(life)),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -168,10 +172,20 @@ def checkpoints_of(machine: RunMachine, life: Path, backend) -> MachineCheckpoin
             check=False,
         )
 
+    image = disk_image.QemuImg(
+        Path("/usr/bin/qemu-img") if sys.platform == "linux"
+        else vm.qemu_exe.with_name("qemu-img" if sys.platform == "darwin" else "qemu-img.exe"))
+
     def capture(_disk, name):
+        if sys.platform == "darwin":
+            return (run_disks.not_mine(vm.root, life) == "" and
+                    image._run("snapshot", "-c", name, str(_disk)).returncode == 0 and
+                    name in disk_image.snapshots(_disk))
         return script("-Name", name, "-Exact").returncode == 0
 
     def verify(_disk, name):
+        if sys.platform == "darwin":
+            return name in disk_image.snapshots(_disk)
         listed = script("-List")
         return listed.returncode == 0 and name in listed.stdout.split()
 
@@ -184,11 +198,7 @@ def checkpoints_of(machine: RunMachine, life: Path, backend) -> MachineCheckpoin
             stopped=lambda own, root, *_: run_disks.not_mine(root, own) == "",
             capture=capture,
             verify=verify,
-            image=disk_image.QemuImg(
-                Path("/usr/bin/qemu-img")
-                if sys.platform == "linux"
-                else vm.qemu_exe.with_name("qemu-img.exe")
-            ),
+            image=image,
         )
     except CheckpointError:
         return None

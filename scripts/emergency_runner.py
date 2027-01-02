@@ -182,6 +182,10 @@ def _stop_python():
         return str(REPO / ".venv" / "Scripts" / "python.exe")
     local = REPO / ".venv" / "bin" / "python"
     return str(local if local.is_file() else sys.executable)
+if sys.platform == "darwin":
+    # This worker is deliberately invoked with -I and has no project import path.
+    sys.path.insert(0, str(REPO))
+    from macos.launch import emergency
 
 
 def _fallback(life, out):
@@ -211,6 +215,8 @@ def _fallback(life, out):
     ]
     if life:
         command += ["-Life", life]
+    if sys.platform == "darwin":
+        command = emergency(life)
     return subprocess.run(
         command,
         cwd=REPO,
@@ -279,6 +285,8 @@ def run(out, *, managed=False) -> int:
     command = [_stop_python(), "-m", "harness.power"]
     if life:
         command += ["--life", life]
+    if sys.platform == "darwin":
+        command[0] = sys.executable
     stop = None
     began = time.monotonic()
     try:

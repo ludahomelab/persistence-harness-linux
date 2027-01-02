@@ -1013,6 +1013,7 @@ class SshShell:
                  ledger: Optional[Ledger] = None, relay_dir: str = RELAY_DIR,
                  relay_perl: str = RELAY_PERL, own_user: Optional[str] = None,
                  own_key: Optional[Path] = None, sudo: str = SUDO):
+        self.port = port
         self._ssh = ssh_options(host, user, key_path, port, known_hosts, program)
         self.user = user
 

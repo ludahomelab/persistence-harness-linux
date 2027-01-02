@@ -1,7 +1,7 @@
 """The other owner's side of a connection between two AIs, for the tests in the VM: it is not in the VM, and the test
 there asks it over HTTP to do what the other owner or the other AI would do.
 
-    python3 other_side.py code [--port 8098]                 the connection's own program parts, without a run
+    python3 other_side.py code [--port 8098] [--tree <folder of a version>]     the connection's own program parts, without a run
     python3 other_side.py program --home <folder> --tree <folder of the program>     a whole program with a run and a
                                                                                      made-up model, as on Windows
 
@@ -39,8 +39,8 @@ def until(what, seconds: float, pause: float = 1.0):
 class Code:
     """harness/peer_link.py as the page and a run use it. The model is this test."""
 
-    def __init__(self):
-        sys.path.insert(0, str(ROOT))
+    def __init__(self, tree: Path):
+        sys.path.insert(0, str(tree))
         from harness import peer_link, peer_store
 
         self.link, self.store = peer_link, peer_store
@@ -253,7 +253,7 @@ def main() -> None:
     parser.add_argument("--tree", type=Path)
     given = parser.parse_args()
     server = ThreadingHTTPServer(("0.0.0.0", given.port), Handler)
-    server.side, server.lock = Code() if given.kind == "code" else Program(given.home, given.tree), threading.RLock()
+    server.side, server.lock = Code(given.tree or ROOT) if given.kind == "code" else Program(given.home, given.tree), threading.RLock()
     print(f"The other side listens on {given.port}, process {os.getpid()}.", flush=True)
     server.serve_forever()
 

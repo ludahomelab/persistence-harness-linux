@@ -9,7 +9,7 @@ import re
 # Whole sentences first. Each stands somewhere in the page now: tests/test_linux_words.py looks.
 SENTENCES = (
     # the application's own settings
-    ('["Start with Windows", "Opens the program when you sign in. A run is never started by itself."]',
+    ('["Start with Windows", "Opens the program when you sign in. That alone starts no run."]',
      '["Go on after a restart", "The page always starts with the VM. When this is on, a run that was at work when the VM was '
      'shut down or restarted goes on by itself. One that you stopped stays stopped."]'),
     ('toggle("keep_awake"), ', ""),
@@ -25,7 +25,6 @@ SENTENCES = (
      'onclick: () => addOrRepair((words, problem) => say(words, problem)) })', 'el("span", { id: "app-add", class: "small muted", text: "in the VM\'s console" })'),
     ("This version does not look for new ones by itself. They are on the page of the project.",
      "This version does not look for new ones by itself. The setup guide says how to put in a newer one."),
-    ("https://github.com/bricehoehn/persistence-harness/releases", "https://github.com/ludahomelab/persistence-harness-linux/releases"),
     ('text: "Quit the program" }), infoButton("quitting", "Stops the run with its computer, then closes the program. Closing the window does that too when nothing works. When something works, it asks.")',
      'text: "Restart the program" }), infoButton("restarting", "Stops the run with its computer, then starts the program behind this page again. To turn everything off, shut the VM down in Proxmox.")'),
     # a new version (linux/updates_here.py)
@@ -62,7 +61,7 @@ SENTENCES = (
      "Run the installer again in the VM's console: sudo ./install.sh, in the folder you installed from."),
     # health, storage
     ("In PowerShell, in the project folder:", "In the VM's console:"),
-    ('placeholder: "E:\\\\Backups"', 'placeholder: "/mnt/backups"'),
+    ('placeholder: "Folder path"', 'placeholder: "/mnt/backups"'),
     ('`${b.where.drive || "?"}${b.where.same_drive ? ", the same drive as the run. If that drive fails, both are gone." : ""}`',
      '`${b.where.same_drive ? "the same disk as the run. If that disk fails, both are gone." : "another disk than the run"}`'),
     ("on the same drive. Another drive is safer.", "on the same disk. A folder on a second disk of the VM is safer."),
@@ -84,7 +83,7 @@ SENTENCES = (
     ("This PC has to be on, awake and signed in, with this program open.", "The VM has to be on, and signed in to Tailscale."),
     ("https://tailscale.com/download/windows", "https://tailscale.com/download/linux"),
     ("This can only be changed at the PC.", "This can only be changed in the VM's console: sudo persistence-harness account"),
-    ("Or, at the PC, open Settings, Devices and add this account under \"Another Tailscale account\".",
+    ("Or, at the PC, open Settings, Devices and add this account under \"Another Tailscale account\". Then load this page again.",
      "Or let this account in: in the VM's console, type sudo persistence-harness account and this account's name, such as "
      "name@example.com. Then type sudo persistence-harness connect there for a code, and load this page again."),
     ("On this PC, use the program's window. If it is closed, click the program's icon beside the clock, or open it from the Start menu.",

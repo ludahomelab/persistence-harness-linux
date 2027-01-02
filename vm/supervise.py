@@ -63,9 +63,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import stopcount
-
 if sys.platform == "linux":  # (docs/FROM-WINDOWS.md: the Linux version runs this same file)
     import linuxproc as winproc
+elif sys.platform == "darwin":
+    sys.path.insert(0, str(HERE.parent / "macos"))
+    import macproc as winproc
 else:
     import winproc
 from egress_proxy import Caps, caps_in_force

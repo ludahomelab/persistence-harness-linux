@@ -111,6 +111,18 @@ need a version with "Other AI".
     Then the page is gone for less than a minute, says that the version is installed, and the run goes on by itself.
 58. **Load the page again and look at "Version" and at Run Management.** Expected: the new number, and the same runs.
 
+## Two models in one run (only if you want that)
+
+59. **Shut the VM down, set 12 GB or more under Hardware, Memory, and start it.** Expected: the page says so under "Health", "VM load".
+60. **New run, Models: 2, Own computer on. Click Start.** Expected: no setup for a second computer. In "Live view" both work, 1 and 2, each with a
+    screen of its own. SPICE in Proxmox shows the first one's.
+61. **Ask the first one: "Write to the other one what you see on your screen."** Expected: the text stands in both histories, and the second
+    one reads it.
+62. **Ask each of them: "Put a file with your number into your home folder, then list that folder."** Expected: each sees only its own file.
+63. **Click Stop on the side of the second one.** Expected: the first one works on. After Start the second one goes on.
+64. **Click Reboot in Proxmox.** Expected: both go on by themselves.
+65. **Click Emergency stop.** Expected: both stand still, and the page says that everything is stopped. Start each side again.
+
 ## If one fails
 
 In xterm.js type `sudo persistence-harness logs` and copy what it shows, with the number of the step.

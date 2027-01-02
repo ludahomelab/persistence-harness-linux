@@ -6,13 +6,13 @@
         [--commit <commit>] [--product <product.json>] [--public]
         [--sign <command with $f> | --unsigned]
 
-Only files of the commit are used, chosen by tree.txt. Without --public the result is marked as a
+The product is this fork's own, fork-product.json; app/product.json stays the original's, because a copy that
+runs from its folder finds its data by the name there. Only files of the commit are used, chosen by tree.txt. Without --public the result is marked as a
 test build in its name, its windows and Windows' list of programs; where the product file has the
 word "shown" ("1.1.0 preview 1"), people see that in place of the number and of the mark. The number
-still sets the order of versions. --public refuses such a file, and while a text
-is not approved or filled in, a download has no hash, or a program is not signed. Only the
-versions in UNSIGNED may go out without a signature, and only with --unsigned. Personal
-information (check_personal.py) stops both kinds.
+still sets the order of versions. --public refuses previews, incomplete notices and
+unverified downloads. Use --unsigned for a release without an Authenticode certificate,
+or --sign to sign the programs and installer. Both paths check personal information.
 
 <out>/tree is what gets installed, <out>/release the installer, its checksum and the list of all
 files with theirs. Where installed programs look for updates (app/windows/Update.cs), sign.ps1
@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import check_personal
+import fork_texts
 import notices
 import pages
 import runtime
@@ -52,12 +53,12 @@ import runtime
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 POWERSHELL = Path(os.environ["SYSTEMROOT"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+PRODUCT = "app/release/fork-product.json"
 LOCAL = ("harness", "ui", "vm", "scripts", "app")
 HOST = "Host.exe"
 PE64 = 0x20B
 GUID = 16
 BESIDE = re.compile(r'__file__\)(?:\.resolve\(\))?\.with_name\("([^"]+)"\)')
-UNSIGNED = ("1.0.0", "1.1.0", "1.2.0", "1.2.1")
 
 
 class BuildError(Exception):
@@ -71,6 +72,7 @@ class Product(NamedTuple):
     publisher: str
     address: str
     shown: str = ""
+    copyright: str = ""
 
 
 class Plan(NamedTuple):
@@ -317,10 +319,8 @@ def open_points(
         found.append("product.json: a test name")
     if product.shown:
         found.append("product.json: a preview")
-    if unsigned and product.version not in UNSIGNED:
-        found.append(f"only {' and '.join(UNSIGNED)} may go out unsigned")
-    elif not sign and not unsigned:
-        found.append("nothing is signed: no --sign command")
+    if not sign and not unsigned:
+        found.append("choose --unsigned or --sign for the installer")
     return found
 
 
@@ -411,9 +411,9 @@ def prepare(args: argparse.Namespace) -> Plan:
     source = out / "work/source"
     with tarfile.open(fileobj=io.BytesIO(git("archive", "--format=tar", commit, "app"))) as packed:
         packed.extractall(source, filter="data")
-    product_file = (args.product or source / "app/product.json").resolve()
+    product_file = (args.product or source / PRODUCT).resolve()
     if not product_file.is_file():
-        raise BuildError("the commit has no app/product.json; name one with --product")
+        raise BuildError(f"the commit has no {PRODUCT}; name one with --product")
     product = read_product(product_file)
     version = out / "tree" / f"app-{product.version}"
     version.mkdir()
@@ -438,6 +438,9 @@ def fill(plan: Plan) -> None:
     version, product = plan.version, plan.product
     take_files(plan.commit, version)
     (version / "app/product.json").write_bytes(plan.product_file.read_bytes())
+    if product.publisher != fork_texts.ORIGINAL:
+        fork_texts.change(plan.source / "app/docs", product.name, product.address)
+        fork_texts.change(version / "app/docs", product.name, product.address, all_there=False)
     how_to = version / "app/docs/HOW-TO.md"
     page = pages.html(how_to.read_text(encoding="utf-8"))
     how_to.with_suffix(".html").write_text(page, encoding="utf-8", newline="\r\n")
@@ -464,7 +467,7 @@ def fill(plan: Plan) -> None:
     mark = hashlib.sha1(list_files(plan.stage).encode()).hexdigest()
     kind = "" if plan.public or product.shown else "TEST BUILD - not for release\r\n"
     title = f"{product.name} {product.shown or product.version}"
-    text = f"{title}\r\n{kind}commit {mark}\r\ntime {plan.stamp}\r\n"
+    text = f"{title}\r\n{kind}commit {mark}\r\ntime {plan.stamp}\r\nsource {plan.commit}\r\n"
     (version / "BUILD.txt").write_bytes(text.encode())
 
 
@@ -502,6 +505,7 @@ def pack(plan: Plan) -> Path:
         "Label": product.shown,
         "Publisher": product.publisher or "(no publisher)",
         "Address": product.address,
+        "Copyright": product.copyright or f"Copyright 2026 {product.publisher}",
         "Tree": plan.stage,
         "Icon": plan.source / "app/windows/icons/app.ico",
         "Out": plan.release,

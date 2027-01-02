@@ -110,8 +110,8 @@ class _StandIn(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), _Handler)
         self.replies, self.bodies = replies, []
 
-    def server_bind(self):
-        """Without asking for this computer's name, as HTTPServer does."""
+    def server_bind(self) -> None:
+        """Without asking for this computer's name, as HTTPServer does: that can take many seconds."""
         TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 

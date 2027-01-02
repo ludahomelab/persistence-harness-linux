@@ -130,7 +130,7 @@ def at_work() -> str:
     done = subprocess.run(["/usr/bin/pgrep", "-u", paths.HARNESS, "-f", WORKS], capture_output=True, check=False)
     if done.returncode != 1:
         return "A run is at work"
-    for unit in (paths.BOX_UNIT, paths.MACHINE_UNIT):
+    for unit in (unit for one in paths.COMPUTERS for unit in (one.box_unit, one.machine_unit)):
         if systemctl("is-active", unit) not in ("inactive", "failed", "unknown"):
             return "The AI's computer is on"
     return ""

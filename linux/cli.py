@@ -136,6 +136,8 @@ def status(_given) -> int:
     for unit, name in units:
         say(f"{name}: {systemctl('is-active', unit)}")
     say(f"The AI's computer: {'on' if systemctl('is-active', paths.BOX_UNIT) == 'active' else 'off'}")
+    if systemctl("is-active", paths.SECOND.box_unit) == "active":
+        say("The second AI's computer: on")
     now = page("GET", "/host/state")
     say(f"The run: {now.get('run') or 'none is open'} ({now.get('line') or 'idle'})")
     remote = owner("/api/remote")
@@ -309,8 +311,12 @@ def restart(_given) -> int:
     return 0
 
 
+def _computers() -> list[str]:
+    return [unit for one in paths.COMPUTERS for unit in (one.machine_unit, one.box_unit, one.screen_unit)]
+
+
 def logs(_given) -> int:
-    units = [word for unit in (paths.APP_UNIT, paths.ROOT_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT, paths.SCREEN_UNIT, paths.UPDATE_UNIT, paths.RECOVER_UNIT)
+    units = [word for unit in (paths.APP_UNIT, paths.ROOT_UNIT, *_computers(), paths.UPDATE_UNIT, paths.RECOVER_UNIT)
              for word in ("-u", unit)]  # fmt: skip
     return subprocess.call(["journalctl", "--no-pager", "-n", "80", *units])
 
@@ -323,8 +329,7 @@ def uninstall(given) -> int:
         say(f"{what} To do it, type the same line again with --yes at its end.")
         return 1
     emergency(given)
-    for unit in (paths.UPDATE_SOCKET_UNIT, paths.UPDATE_UNIT, paths.RECOVER_UNIT, paths.APP_UNIT, paths.MACHINE_UNIT, paths.BOX_UNIT,
-                 paths.SCREEN_UNIT, paths.ROOT_UNIT):  # fmt: skip
+    for unit in (paths.UPDATE_SOCKET_UNIT, paths.UPDATE_UNIT, paths.RECOVER_UNIT, paths.APP_UNIT, *_computers(), paths.ROOT_UNIT):  # fmt: skip
         systemctl("disable", "--now", unit)
         (Path("/etc/systemd/system") / unit).unlink(missing_ok=True)
     systemctl("daemon-reload")

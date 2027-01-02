@@ -7,6 +7,7 @@ The harness runs as an ordinary account. It cannot mount a disk, make a box or f
 program does exactly these things, asked over a Unix socket that only that account can open (the
 folder's rights say so, and the kernel says for each caller who it is). It takes no path, no
 program and no option from the caller: only the words below and a few whole numbers within limits.
+One of these numbers is `computer`: 1, or 2 for the second computer of a pair (paths.COMPUTERS).
 
     on       attach the disk that the harness offers, mount it, start the box. The connection is
              the lease: when it closes, for whatever reason, the box is ended at once
@@ -45,6 +46,7 @@ LINE = 4096
 LOOK = 0.25
 FIFREEZE, FITHAW = 0xC0045877, 0xC0045878
 HOLD_MOST = 60
+SCREEN_TRIES = 3
 SMALLEST_MB = 1024
 
 
@@ -106,9 +108,10 @@ def _write(path: Path, data: bytes, owner: int, group: int, mode: int) -> None:
 
 
 class Box:
-    """The box of the AI, at most one. Every change is made under one lock."""
+    """The box of one AI, at most one for each of the computers. Every change is made under one lock."""
 
-    def __init__(self):
+    def __init__(self, mine: paths.Computer = paths.FIRST):
+        self.mine, self.others, self.memory_mb = mine, (), 0
         self.lock = threading.RLock()
         self.group: Path | None = None
         self.lease = None
@@ -147,17 +150,21 @@ class Box:
                 raise Refused(f"this VM has {os.cpu_count()} processors, and {cpus} were asked for")
             if not SMALLEST_MB <= memory_mb < whole:
                 raise Refused(f"this VM has {whole} MB of memory, and {memory_mb} MB were asked for")
+            if (beside := sum(other.memory_mb for other in self.others)) and memory_mb + beside >= whole:
+                raise Refused(f"this VM has {whole} MB of memory. The other AI's computer may use {beside} MB of it, and {memory_mb} MB "
+                              "were asked for here. Give each of the two less, or give the VM more in Proxmox")
             self.clear()
+            self.memory_mb = memory_mb  # (from now on, because the two of a pair start at the same time)
             try:
                 self._disk()
                 self._keys()
-                run("systemctl", "set-property", "--runtime", paths.BOX_UNIT,
+                run("systemctl", "set-property", "--runtime", self.mine.box_unit,
                     # (no MemoryHigh: it holds the whole box back for minutes where a real computer ends
                     # the program that takes too much)
                     f"MemoryMax={memory_mb}M",
                     "MemorySwapMax=0", f"CPUQuota={cpus * 100}%")
-                run("systemctl", "start", paths.BOX_UNIT, seconds=150)  # (the screen has 60 seconds, then the box has 60)
-                said = show(paths.BOX_UNIT, "ControlGroup")["ControlGroup"]
+                self._start()
+                said = show(self.mine.box_unit, "ControlGroup")["ControlGroup"]
                 if not re.fullmatch(r"(/[A-Za-z0-9@._-]+)+", said):
                     raise Refused("the box's group of processes is not known")
                 self.group = CGROUPS / said.lstrip("/")
@@ -168,42 +175,55 @@ class Box:
                 raise
             self.lease, self.ended = lease, None
             threading.Thread(target=self._watch, args=(lease,), daemon=True).start()
-            say(f"the AI's computer is on: {cpus} processors, {memory_mb} MB")
+            say(f"the AI's computer {self.mine.number} is on: {cpus} processors, {memory_mb} MB")
             return {"on": True}
+
+    def _start(self) -> None:
+        """The box, and the screen that it needs. When that does not come up, it is tried again: a run that goes on by itself after
+        a start of the VM has nobody who would press Start once more."""
+        for left in reversed(range(SCREEN_TRIES)):
+            try:
+                run("systemctl", "start", self.mine.box_unit, seconds=150)  # (the screen has 25 seconds, then the box has 60)
+                return
+            except Refused:
+                if not left or show(self.mine.screen_unit, "ActiveState")["ActiveState"] != "failed":
+                    raise
+            say(f"the screen of the AI's computer {self.mine.number} did not come up, and is started once more")
+            stop_unit(self.mine.box_unit, 150)
+            run("systemctl", "reset-failed", self.mine.screen_unit, self.mine.box_unit, ok=(0, 1))
 
     def _disk(self) -> None:
         run("modprobe", "nbd", "max_part=0")
-        device = str(paths.NBD_DEVICE)
-        run("nbd-client", "-unix", str(paths.NBD_SOCKET), device, "-name", "ai", "-timeout", "0")
+        device = str(self.mine.device)
+        run("nbd-client", "-unix", str(self.mine.nbd_socket), device, "-name", "ai", "-timeout", "0")
         for _ in range(50):
-            if int(Path("/sys/block/nbd0/size").read_text()):
+            if int(Path(f"/sys/block/{self.mine.device.name}/size").read_text()):
                 break
             time.sleep(0.1)
         else:
             raise Refused("the AI's disk did not come up")
         run("e2fsck", "-p", device, seconds=900, ok=(0, 1))
-        paths.BOX.mkdir(exist_ok=True)
-        paths.BOX_ROOT.mkdir(exist_ok=True)
-        os.chmod(paths.BOX, 0o700)
+        self.mine.box.mkdir(exist_ok=True)
+        self.mine.root.mkdir(exist_ok=True)
+        os.chmod(self.mine.box, 0o700)
         run("mount", "-t", "ext4", "-o", "nodev,noatime,discard,errors=remount-ro", device,
-            str(paths.BOX_ROOT))
+            str(self.mine.root))
 
-    @staticmethod
-    def _keys() -> None:
+    def _keys(self) -> None:
         """New keys to the screen for each start: one for the harness, one for the AI's programs."""
         harness = pwd.getpwnam(paths.HARNESS)
         screen = pwd.getpwnam(paths.SCREEN_USER)
         ours, its = x11.new_cookie(), x11.new_cookie()
-        paths.SCREEN.mkdir(exist_ok=True)
-        os.chmod(paths.SCREEN, 0o755)
-        _write(paths.SCREEN / "auth", x11.xauthority(ours) + x11.xauthority(its),
+        self.mine.screen.mkdir(exist_ok=True)
+        os.chmod(self.mine.screen, 0o755)
+        _write(self.mine.screen / "auth", x11.xauthority(ours) + x11.xauthority(its),
                screen.pw_uid, screen.pw_gid, 0o400)
-        _write(paths.COOKIE, ours, 0, harness.pw_gid, 0o440)
-        shutil.rmtree(paths.DOOR, ignore_errors=True)
-        paths.DOOR.mkdir()
-        os.chmod(paths.DOOR, 0o755)  # (the harness comes in here, and the AI's account reads its key to the screen)
-        _write(paths.DOOR / "xauthority", x11.xauthority(its), paths.FIRST_ID, paths.FIRST_ID, 0o444)
-        os.chown(paths.DOOR, paths.FIRST_ID, paths.FIRST_ID)
+        _write(self.mine.cookie, ours, 0, harness.pw_gid, 0o440)
+        shutil.rmtree(self.mine.door, ignore_errors=True)
+        self.mine.door.mkdir()
+        os.chmod(self.mine.door, 0o755)  # (the harness comes in here, and the AI's account reads its key to the screen)
+        _write(self.mine.door / "xauthority", x11.xauthority(its), self.mine.first_id, self.mine.first_id, 0o444)
+        os.chown(self.mine.door, self.mine.first_id, self.mine.first_id)
 
     def _watch(self, lease) -> None:
         while self.alive():
@@ -214,14 +234,14 @@ class Box:
             code = 0
             with contextlib.suppress(Refused, ValueError, KeyError):
                 for _ in range(40):
-                    said = show(paths.BOX_UNIT, "ActiveState", "ExecMainStatus")
+                    said = show(self.mine.box_unit, "ActiveState", "ExecMainStatus")
                     code = int(said["ExecMainStatus"])
                     if said["ActiveState"] in ("inactive", "failed"):
                         break
                     time.sleep(0.25)
             self.clear()
             self.lease, self.ended = None, code
-        say(f"the AI's computer is off ({code})")
+        say(f"the AI's computer {self.mine.number} is off ({code})")
         lease.tell({"event": "ended", "code": code})
 
     # ---- off -------------------------------------------------------------------------------------
@@ -230,7 +250,7 @@ class Box:
         """systemd-nspawn passes it on to the system in the box as its own request to halt."""
         if not self.alive():
             raise Refused("the AI's computer is not on")
-        run("systemctl", "kill", "--kill-whom=main", "--signal=SIGTERM", paths.BOX_UNIT)
+        run("systemctl", "kill", "--kill-whom=main", "--signal=SIGTERM", self.mine.box_unit)
         return {}
 
     def off(self) -> dict:
@@ -249,7 +269,7 @@ class Box:
             with contextlib.suppress(OSError):
                 (self.group / "cgroup.kill").write_text("1")
         with contextlib.suppress(Refused):
-            run("systemctl", "kill", "--signal=SIGKILL", paths.BOX_UNIT, ok=(0, 1))
+            run("systemctl", "kill", "--signal=SIGKILL", self.mine.box_unit, ok=(0, 1))
 
     def leave(self, lease) -> None:
         """The harness's side is gone: a computer without anyone who watches it is ended."""
@@ -262,21 +282,21 @@ class Box:
         """Nothing of an earlier box is left: no process, no mount, no disk."""
         self._let_go()
         with contextlib.suppress(Refused):
-            stop_unit(paths.BOX_UNIT, 150)
-        self.group = None
+            stop_unit(self.mine.box_unit, 150)
+        self.group, self.memory_mb = None, 0
         for _ in range(20):
-            if not os.path.ismount(paths.BOX_ROOT):
+            if not os.path.ismount(self.mine.root):
                 break
             with contextlib.suppress(Refused):
-                run("umount", str(paths.BOX_ROOT))
+                run("umount", str(self.mine.root))
                 continue
             time.sleep(0.25)
         else:
             with contextlib.suppress(Refused):
-                run("umount", "--lazy", str(paths.BOX_ROOT))
-        if Path("/sys/block/nbd0/pid").exists():
+                run("umount", "--lazy", str(self.mine.root))
+        if Path(f"/sys/block/{self.mine.device.name}/pid").exists():
             with contextlib.suppress(Refused):
-                run("nbd-client", "-d", str(paths.NBD_DEVICE))
+                run("nbd-client", "-d", str(self.mine.device))
 
     # ---- still ---------------------------------------------------------------------------------
 
@@ -302,7 +322,7 @@ class Box:
                 raise Refused("the disk cannot be held now")
             if not 1 <= seconds <= HOLD_MOST:
                 raise Refused("not for that long")
-            fd = os.open(paths.BOX_ROOT, os.O_RDONLY | os.O_DIRECTORY)
+            fd = os.open(self.mine.root, os.O_RDONLY | os.O_DIRECTORY)
             try:
                 fcntl.ioctl(fd, FIFREEZE, 0)
             except OSError as error:
@@ -361,23 +381,25 @@ class Conn(socketserver.StreamRequestHandler):
             self.wfile.flush()
 
     def handle(self) -> None:
-        box = self.server.box
         try:
             while line := self.rfile.readline(LINE + 1):
                 if len(line) > LINE:
                     return
-                self.tell(self._answer(box, line))
+                self.tell(self._answer(line))
         except OSError:
             pass
         finally:
-            box.gone(self)
+            for box in self.server.boxes.values():
+                box.gone(self)
 
-    def _answer(self, box: Box, line: bytes) -> dict:
+    def _answer(self, line: bytes) -> dict:
         try:
             asked = json.loads(line)
             if not isinstance(asked, dict):
                 raise ValueError
-            return {"ok": True, **self._do(box, asked)}
+            if type(number := asked.get("computer", 1)) is not int or number not in self.server.boxes:
+                raise Refused("there is no such computer")
+            return {"ok": True, **self._do(self.server.boxes[number], asked)}
         except Refused as error:
             return {"ok": False, "why": str(error)}
         except (ValueError, RecursionError):
@@ -408,9 +430,9 @@ class Conn(socketserver.StreamRequestHandler):
                 if asked.get("to") not in ("start", "stop"):
                     raise Refused("start or stop")
                 if asked["to"] == "stop":
-                    stop_unit(paths.MACHINE_UNIT, 200)
+                    stop_unit(box.mine.machine_unit, 200)
                 else:
-                    run("systemctl", "start", paths.MACHINE_UNIT, seconds=200)
+                    run("systemctl", "start", box.mine.machine_unit, seconds=200)
                 return {}
         raise Refused("there is no such thing to do here")
 
@@ -419,8 +441,8 @@ class Server(socketserver.ThreadingUnixStreamServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, path: Path, harness: int, box: Box):
-        self.harness, self.box = harness, box
+    def __init__(self, path: Path, harness: int, boxes: dict[int, Box]):
+        self.harness, self.boxes = harness, boxes
         path.unlink(missing_ok=True)
         super().__init__(str(path), Conn)
 
@@ -443,9 +465,11 @@ def main() -> int:
     paths.RUN.mkdir(exist_ok=True)
     os.chown(paths.RUN, 0, group)
     os.chmod(paths.RUN, 0o750)
-    box = Box()
-    box.clear()
-    server = Server(paths.ROOT_SOCKET, pwd.getpwnam(paths.HARNESS).pw_uid, box)
+    boxes = {one.number: Box(one) for one in paths.COMPUTERS}
+    for box in boxes.values():
+        box.others = tuple(other for other in boxes.values() if other is not box)
+        box.clear()
+    server = Server(paths.ROOT_SOCKET, pwd.getpwnam(paths.HARNESS).pw_uid, boxes)
     os.chown(paths.ROOT_SOCKET, 0, group)
     os.chmod(paths.ROOT_SOCKET, 0o660)
 
@@ -456,7 +480,8 @@ def main() -> int:
     signal.signal(signal.SIGINT, end)
     _ready()
     server.serve_forever(0.5)
-    box.clear()
+    for box in boxes.values():
+        box.clear()
     return 0
 
 

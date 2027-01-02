@@ -224,6 +224,7 @@ class Front(ThreadingHTTPServer):
 
     routes = access.ROUTES.keys() - {access.CREATE_ROUTE, access.VIEW_ROUTE}
     body_seconds = BODY_SECONDS
+    peer_checker = Neighbours
 
     def __init__(self, port: int, page: Callable, native: dict, words: Callable, handler=None):
         self.page, self.native, self.words = page, native, words
@@ -254,10 +255,9 @@ class Front(ThreadingHTTPServer):
         self.origin = f"http://{self.address}"
 
     def server_bind(self) -> None:
-
+        """Without asking for this computer's name, as HTTPServer does: that can take many seconds."""
         if sys.platform == "win32":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        # (not HTTPServer's: it asks for this computer's name, which can take many seconds)
         TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 

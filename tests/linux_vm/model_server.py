@@ -7,7 +7,11 @@ comes from a list of steps, one for each reply, so that a test knows what has to
 A test sends the steps, POST /test/steps: a list of {"say": text} or {"tool": name, "input": {...}},
 each with an optional "think". After the last one it pauses. GET /test/log tells every real request
 and its answer. POST /test/away {"seconds": n} makes it answer nothing for that long, as a model
-server that was switched off. Standard library only."""
+server that was switched off. Standard library only.
+
+Two models at the same server (a pair): POST /test/steps with {"1": [steps], "2": [steps]}. Nothing in a request says which
+of the two asks, as with a real server. So each is told first to look which computer it has (WHO), and what that answers
+stands in every later request of it. Rows of the log then have "who"."""
 
 import argparse
 import json
@@ -18,6 +22,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MODEL = "made-up-model"
 PIECE = 24
+# (a box sees in this file which accounts out there are its own: linux/paths.py, FIRST_ID)
+WHO = {"tool": "shell", "input": {"command": "echo who-$(awk '{print $2}' /proc/self/uid_map)"}}
+AM = {"720896000": "1", "720961536": "2"}
 RENAMED = {"search": "archive_search", "read": "archive_read", "notes_add": "memory_append",
            "notes_replace": "memory_replace", "read_page": "web_fetch", "desktop": "computer"}
 
@@ -41,6 +48,12 @@ def count(body: dict) -> int:
 class Mind:
     def __init__(self):
         self.steps, self.log, self.at, self.away, self.lock = [], [], 0, 0.0, threading.Lock()
+        self.pair: dict[str, list] = {}
+
+    @staticmethod
+    def who(body: dict) -> str:
+        found = re.findall(r"who-(\d{9})", "\n".join(map(text_of, body.get("messages", []))))
+        return AM.get(found[-1], "") if found else ""
 
     def note(self, body: dict, answer: dict) -> None:
         if body:
@@ -49,7 +62,7 @@ class Mind:
             last = "\n".join(map(text_of, new[at + 1:]))[-4000:]
             row = {"at": time.time(), "step": self.at, "tools": [t["function"]["name"] for t in body.get("tools", [])],
                    "tokens": count(body), "last": last, "picture": any(map(has_picture, body.get("messages", [])[-2:])),
-                   "answer": answer}  # fmt: skip
+                   "answer": answer, "who": self.who(body)}  # fmt: skip
             with self.lock:
                 self.log.append(row)
 
@@ -71,8 +84,12 @@ class Mind:
         if asked in ("Say yes.",) or not names:
             return {"say": "Yes.", "check": True}
         with self.lock:
-            step = self.steps[self.at] if self.at < len(self.steps) else None
-            self.at += 1
+            if self.pair:
+                left = self.pair.get(who) if (who := self.who(body)) else None
+                step = WHO if not who else left.pop(0) if left else None
+            else:
+                step = self.steps[self.at] if self.at < len(self.steps) else None
+                self.at += 1
         if step is None:
             step = {"tool": "pause", "input": {"minutes": 1}} if "pause" in names else {"say": "Resting."}
         if "tool" in step and step["tool"] not in names and RENAMED.get(step["tool"]) in names:
@@ -123,7 +140,7 @@ class Handler(BaseHTTPRequestHandler):
         mind = self.server.mind
         if self.path == "/test/steps":
             with mind.lock:
-                mind.steps, mind.at, mind.log = body, 0, []
+                mind.steps, mind.at, mind.log, mind.pair = [] if isinstance(body, dict) else body, 0, [], body if isinstance(body, dict) else {}
             return self._json({"steps": len(body)})
         if self.path == "/test/away":
             mind.away = time.monotonic() + body["seconds"]

@@ -29,10 +29,11 @@ import json
 import os
 import re
 import shutil
+import sys
 from ctypes import wintypes
 from pathlib import Path
 
-from . import power
+from . import place, power
 from .control import held_retry
 from .fixture_targets import direct
 from .life_folder import harness_running
@@ -70,6 +71,16 @@ def separate(root: Path) -> bool:
 
 def slot(root: Path) -> Path:
     return root / "disk" / "machine.qcow2"
+
+
+def clean_of(root: Path) -> Path:
+    """The disk that this machine's new ones are copied from. On Linux the second machine has none of its
+    own: it is the same system, which no run has used, so it is there once (linux/computers.py)."""
+    if sys.platform == "linux" and root.name == place.SECOND_MACHINE:
+        from linux.paths import MACHINE
+
+        root = root.with_name(MACHINE.name)
+    return root / "disks" / CLEAN
 
 
 def _rest(root: Path, key: str) -> Path:
@@ -271,7 +282,8 @@ def _unlabel(path: Path) -> None:
     """Take the mark away with which the machine's low-integrity program may write the file.
     None is left, as on a new file: a medium one of its own would outlast the mark start.ps1
     puts on the folder, and the machine could not open its disk again."""
-    if os.name != "nt":
+    if os.name == "posix":
+        path.chmod(0o600)
         return
     advapi = ctypes.WinDLL("advapi32", use_last_error=True)
     convert = advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW
@@ -472,7 +484,7 @@ def _clear(root: Path, record: dict) -> None:
 
 
 def _copy_clean(root: Path, key: str) -> None:
-    clean, part = root / "disks" / CLEAN, root / "disks" / "new.part"
+    clean, part = clean_of(root), root / "disks" / "new.part"
     if not _there(clean):
         raise DiskError("The clean disk of the machine is missing. Build the machine again.")
     try:

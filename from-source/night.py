@@ -270,6 +270,7 @@ class Program:
     def __init__(self, data: Path):
         self.data = data
         self._entry = None          # (port, cookie, page key)
+        self._beside = []           # the other one of two models in the open run, seen at the last look
 
     def up(self) -> bool:
         return hw.answers(self.data)
@@ -334,24 +335,51 @@ class Program:
             return answered, value
 
     def look(self) -> dict:
-        headers, internet = self._page("GET", "/api/internet")
+        """The open run. With two models in it, `beside` is the same of the other one."""
+        seen = self._look("")
+        # (from the list of runs: /api/life tells only a browser of a pair)
+        _, runs = self._page("GET", "/api/runs")
+        pair = next((row["pair"] for row in runs["runs"] if row["open"] and row.get("pair")), {"members": []})
+        both = {one["run"]: self._look(one["run"]) for one in pair["members"]}
+        others = {number: one for number, one in both.items() if one["run"] != seen["run"]}
+        self._beside = [{"run": number, "for_run": one["run"]} for number, one in others.items()]
+        return {**seen, "beside": [*others.values()]}
+
+    def _look(self, beside: str) -> dict:
+        """`beside`: the number of the other one of two, as the page names it."""
+        of = f"run={quote(beside)}" if beside else ""
+        headers, internet = self._page("GET", f"/api/internet?{of}".rstrip("?"))
         run = headers.get("X-Window-Run") or ""
-        _, poll = self._page("GET", f"/api/poll?run={quote(run)}&after=2147483647")
+        named = f"{of}&for_run={quote(run)}" if of else f"run={quote(run)}"
+        _, poll = self._page("GET", f"/api/poll?{named}&after=2147483647")
         status = poll["status"]
         return {"run": run, "state": status["state"], "words": status["state_words"],
                 "running": status["running"], "pc": status["pc"]["on"],
                 "internet": internet.get("state") if internet.get("has") else None}
 
-    def start(self, run: str) -> None:
+    def _each(self, path: str, run: str, **body) -> None:
+        """For the open run, and for the other one of two with it."""
+        self._page("POST", path, {**body, "for_run": run})
+        for beside in self._beside:
+            self._page("POST", path, {**body, **beside})
+
+    def start(self, run: str) -> str:
+        """Why the other one of two models was not started although this one was; "" otherwise."""
         self._page("POST", "/api/power/start", {"for_run": run})
+        try:
+            for beside in self._beside:
+                self._page("POST", "/api/power/start", dict(beside))
+        except Refused as refused:
+            return str(refused) or "refused"
+        return ""
 
     def unload(self, run: str) -> None:
         """The page's "stop the model": frees the card in seconds, before the run is saved."""
-        self._page("POST", "/api/power/stop-model", {"for_run": run})
+        self._each("/api/power/stop-model", run)
 
     def release(self, run: str) -> None:
         """Take back what unload did, so that the next start loads the model."""
-        self._page("POST", "/api/pc", {"on": False, "for_run": run})
+        self._each("/api/pc", run, on=False)
 
 
 # ---- When to start and stop -------------------------------------------------------------
@@ -374,8 +402,18 @@ def night_of(now: dt.datetime, settings: dict) -> str:
     return (now - dt.timedelta(hours=start.hour, minutes=start.minute)).date().isoformat()
 
 
+def at_work(seen: dict, *states: str) -> bool:
+    """Whether it goes, or is in one of these states. With two models in it: one of the two."""
+    return any(one["running"] or one["state"] in states for one in (seen, *seen.get("beside", ())))
+
+
 def why_not(seen: dict) -> str:
-    """Why this run is not to be started by night mode; "" if it may be."""
+    """Why this run is not to be started by night mode; "" if it may be. Two models in one run are
+    started together or not at all."""
+    return next(filter(None, map(_why_not, (seen, *seen.get("beside", ())))), "")
+
+
+def _why_not(seen: dict) -> str:
     if seen["running"] or seen["state"] == "starting":
         return "a run is already going"
     if seen["state"] == "never_started":
@@ -448,12 +486,12 @@ class Night:
         self.save()
         self.started = clock
         try:
-            self.program.start(seen["run"])
+            other = self.program.start(seen["run"])
         except Refused as refused:
             self.memory.update(ours=False, blocked=night_of(now, self.settings))
             self.save()
             return f"not started tonight, the program refused: {refused}"
-        return "STARTED the run"
+        return f"STARTED the run, but not its other model: {other}" if other else "STARTED the run"
 
     def _ours(self, clock, now, game, night, off) -> str:
         self.program.ensure()
@@ -469,7 +507,7 @@ class Night:
                 self.program.stop_all()
             raise
         same = seen["run"] == self.memory.get("run")
-        active = same and (seen["running"] or seen["state"] in ("starting", "ending"))
+        active = same and at_work(seen, "starting", "ending")
         stopping = self.memory.get("stopping")
         if not active:
             if not stopping:
@@ -487,7 +525,7 @@ class Night:
             if not why:
                 return "the run is going"
             self.memory["stopping"] = why
-            if game and not seen["pc"]:
+            if game and not any(one["pc"] for one in (seen, *seen.get("beside", ()))):
                 self.memory["held"] = True
                 self.save()
                 try:
@@ -510,7 +548,7 @@ class Night:
             self.memory["held"] = False
             self.save()
             return
-        if seen["running"] or seen["state"] == "starting":
+        if at_work(seen, "starting"):
             return
         self.program.release(seen["run"])
         self.memory["held"] = False
@@ -583,14 +621,23 @@ def only_one():
     return held
 
 
-def watch(any_hour: bool = False) -> int:
-    """Look every few seconds until night mode is turned off (or, in "try", Ctrl+C)."""
+def watch(any_hour: bool = False, wanted=None, pause=time.sleep, program=None) -> int:
+    """Look every few seconds until night mode is turned off (or, in "try", Ctrl+C). The installed
+    program calls it too (app/night_mode.py): it says itself whether night mode is `wanted`."""
     held = only_one()
     if held is None:
         print("Night mode is already running. To try it here, run night-off.cmd first.")
         return 1
-    folder = night_folder()
-    flag, kept = folder / "on", folder / "memory.json"
+    try:
+        return _watch(any_hour, wanted or (night_folder() / "on").exists, pause,
+                      program or Program(hw.data_folder()))
+    finally:
+        import ctypes
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(held))
+
+
+def _watch(any_hour: bool, wanted, pause, program) -> int:
+    kept = night_folder() / "memory.json"
     try:
         settings = read_settings()
     except (ValueError, KeyError, AttributeError) as error:
@@ -607,7 +654,6 @@ def watch(any_hour: bool = False) -> int:
         kept.with_suffix(".new").write_text(json.dumps(memory), "utf-8")
         kept.with_suffix(".new").replace(kept)
 
-    program = Program(hw.data_folder())
     night = Night(program, settings, memory, save, any_hour)
     card = open_card()
     log("night mode is watching" + (" (trying it: any hour, Ctrl+C ends)" if any_hour else
@@ -615,8 +661,8 @@ def watch(any_hour: bool = False) -> int:
     said, ending, off_since = "", False, None
     while True:
         try:
-            time.sleep(TICK)
-            off = ending or not (any_hour or flag.exists())
+            pause(TICK)
+            off = ending or not (any_hour or wanted())
             if not off:
                 off_since = None
             else:
@@ -624,7 +670,7 @@ def watch(any_hour: bool = False) -> int:
                 if not (memory.get("ours") or memory.get("held")):
                     break
                 if time.monotonic() - off_since > OFF_GIVE_UP:
-                    log("COULD NOT stop the run. Use stop-for-gaming.cmd.")
+                    log("COULD NOT stop the run. Stop it by hand.")
                     return 1
             card = card or open_card(say=False)
             game, use = sample(card, settings, bool(memory.get("ours")))

@@ -1,5 +1,8 @@
 # Persistence Harness in one Linux VM
 
+> **This is a changed version (a fork)** of [Persistence Harness by Brice Hoehn](https://github.com/bricehoehn/persistence-harness),
+> with work of ludahomelab, kajjeb and techy702. Brice Hoehn did not make it and does not support it.
+
 A program that lets an AI model go on by itself, with a memory of what it does. This version lives entirely in **one Debian 13 VM**, for
 example on Proxmox: the harness, its web page, its archive, and a computer for the AI with a desktop, a shell and the internet. The model runs
 elsewhere, on your network or in the cloud.
@@ -23,12 +26,19 @@ with your ChatGPT plan or through your own Claude Code. You can write to it, wat
 it and stop it. If you wish, it gets a computer of its own inside your PC, with
 internet access.
 
+On Windows, a new run can have two instances of the same model on one PC.
+They can exchange messages through a private channel. Each has its own
+history and notes. A compatible local server can share one loaded model
+between them. [How to set up two models](app/docs/HOW-TO.md#how-do-i-run-two-models-on-one-pc)
+
 ![Live view: its thoughts, and a message that waits](app/docs/how-to/pictures/live-view.png)
 
-**Download:** the installer is on the
-[releases page](https://github.com/bricehoehn/persistence-harness/releases).
+- **Windows 11** — [Download the latest Windows installer of this version](https://github.com/ludahomelab/persistence-harness/releases/latest).
+- **Mac with Apple Silicon** — [Mac download and build instructions of the original](MACOS.md) for macOS 14 or later. The app uses a local model server. The disk image is not notarized by Apple.
 
-## What the PC needs
+Both launchers use the same harness. A change to this repository does not update an installed copy.
+
+## What the Windows PC needs
 
 - Windows 11.
 - **You do not have to download a model.** Use one that you have already, or a server that
@@ -78,7 +88,7 @@ If a model is too big for your PC, the program says so before you add it.
 ## Installing
 
 1. Download the file that ends in "setup.exe" from the
-   [releases page](https://github.com/bricehoehn/persistence-harness/releases) and
+   [releases page](https://github.com/ludahomelab/persistence-harness/releases) and
    open it. It needs no administrator rights.
 2. Windows may show a blue box, "Windows protected your PC", because the
    installer is not signed. Click "More info", then "Run anyway", if you trust
@@ -207,7 +217,8 @@ The Windows updater does not run on the Mac.
 
 ## Licence
 
-Apache License 2.0, free of charge. Copyright 2026 Brice Hoehn. Parts made by others
+Apache License 2.0, free of charge. Copyright 2026 Brice Hoehn, changed by ludahomelab and kajjeb. Parts
+made by others
 keep their own licences: [third-party notices](app/docs/THIRD-PARTY.md).
 
 ## Not tried yet
@@ -224,20 +235,19 @@ A model file of your own (.gguf, with llama.cpp) was tried and worked.
 
 ## Updating
 
-The program looks for new versions here, tells you when there is one, and installs it
+An installed copy looks for new versions here, tells you when there is one, and installs it
 when you click "Update now". Your runs, models and settings stay. You can switch the
 looking off under "Settings", "Application".
 
-Versions 1.0.0 and 1.1.0 do not look. For those, download the newer installer from the
-[releases page](https://github.com/bricehoehn/persistence-harness/releases) and open it.
+An installed copy of the original keeps looking at the original's page, and is not changed by this version.
 
 ## Help
 
-Questions and faults: https://github.com/bricehoehn/persistence-harness/issues
-(public).
+Questions and faults of this version: https://github.com/ludahomelab/persistence-harness/issues
+(public). Please do not send them to Brice Hoehn.
 
 **A security fault:** report it privately. Open
-https://github.com/bricehoehn/persistence-harness, click "Security", then "Report
+https://github.com/ludahomelab/persistence-harness, click "Security", then "Report
 a vulnerability". If that button is not there, open an issue that says only that
 you found a security fault, and ask for a private way to send the details. Never
 put details of a security hole, or private data, into a public issue.

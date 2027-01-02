@@ -10,6 +10,7 @@ GB = 2**30
 # and Debian itself beside the AI's box.
 KEPT_MB = 3584
 FIXED = 3
+LEAST_MB = 2048
 
 
 def _words(path: str, name: str) -> str | None:
@@ -60,4 +61,11 @@ def machine_size() -> dict:
     changed for each run, on its page."""
     cpus = max(1, min(6, len(os.sched_getaffinity(0)) - 1))
     total = (_bytes("MemTotal") or 0) // 2**20
-    return {"cpus": cpus, "memory_mb": max(2048, min(8192, (total - KEPT_MB) // 512 * 512))}
+    return {"cpus": cpus, "memory_mb": max(LEAST_MB, min(8192, (total - KEPT_MB) // 512 * 512))}
+
+
+def for_two(memory_mb: int) -> int:
+    """How much memory each of the two computers of a pair is given when nobody chose it: what one would get, or half of
+    what there is. The processors are shared, so they stay."""
+    total = (_bytes("MemTotal") or 0) // 2**20
+    return min(memory_mb, max(LEAST_MB, (total - KEPT_MB) // 1024 * 512))
