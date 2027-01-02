@@ -19,12 +19,23 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  WINDOWS: 8384ff3ae5790f3a8282120848219e42fe8fa1ff  # the Windows version that takes part
   WSL_UTF8: "1"
   VM: D:\vm
 
 jobs:
   meet:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both as they are now, and each of them with an older one on the other side: an owner updates one harness, not both.
+        include:
+          - { name: meet, windows: 8a422fda7893ee4b04e5190b7d76c0625f96c207, linux: HEAD }
+          - { name: meet an older Windows version, windows: 8384ff3ae5790f3a8282120848219e42fe8fa1ff, linux: HEAD }
+          - { name: an older Linux version, windows: 8a422fda7893ee4b04e5190b7d76c0625f96c207, linux: linux-1.2.1-1 }
+    name: ${{ matrix.name }}
+    env:
+      WINDOWS: ${{ matrix.windows }}
+      LINUX: ${{ matrix.linux }}
     runs-on: windows-latest
     timeout-minutes: 120
     defaults:
@@ -98,14 +109,16 @@ jobs:
           chmod 600 key; T="$1/tests/linux_vm"
           git config --global --add safe.directory '*'
           git -C "$1" archive --format=tar.gz -o /tmp/source.tgz HEAD
+          git -C "$1" archive --format=tar.gz -o /tmp/program.tgz "$3"
           setsid nohup python3 "$T/model_server.py" --port 8099 > /tmp/model.log 2>&1 &
           python3 "$T/vm.py" boot
           python3 "$T/vm.py" put /tmp/source.tgz /root/
-          python3 "$T/vm.py" run 'mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz && cd /root/source && time ./install.sh'
+          python3 "$T/vm.py" put /tmp/program.tgz /root/
+          python3 "$T/vm.py" run 'mkdir -p /root/source /root/program && tar -C /root/source -xzf /root/source.tgz && tar -C /root/program -xzf /root/program.tgz && cd /root/program && time ./install.sh'
           python3 "$T/vm.py" run "cd /root && HOME_RELAY=http://$2:8787 KEY=a-made-up-key-for-this-test OTHER=http://$2:8098 python3 -B source/tests/linux_vm/link.py meet"
           '@.Replace("`r","") | Set-Content -NoNewline D:\meet.sh
           $src = (wsl -d Debian -u root -- wslpath ($env:GITHUB_WORKSPACE -replace '\\','/')).Trim()
-          wsl -d Debian -u root -- bash /mnt/d/meet.sh $src $env:HOST_IP
+          wsl -d Debian -u root -- bash /mnt/d/meet.sh $src $env:HOST_IP $env:LINUX
           if ($LASTEXITCODE) { exit 1 }
       - name: What the Windows side said
         if: always()
