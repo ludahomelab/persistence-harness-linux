@@ -69,7 +69,7 @@ Version 1.3.0 can put two models into one run, which write to each other. On Win
   few folders and keys, made when the program starts.
 - **Its screen is drawn in memory** (Xvfb) and seen on the page. The VM has one screen card, and it shows the first AI's desktop, so that
   the screen in Proxmox stays what it was. A second card would have to be added to every VM by hand.
-- **Memory: 12 GB or more for a VM that is to have a pair.** The harness keeps 4 GB for itself and the system and shares the rest. A
+- **Memory: 12 GB or more for a VM that is to have a pair.** The harness keeps 3.5 GB for itself and the system and shares the rest. A
   computer for an AI gets 2 GB with 8 GB in the VM, which is the least, 4 GB with 12 GB, and 6 GB with 16 GB. If both would not fit, the page says so before the run is made.
 - **Disk: each of the two can grow to 24 GB.** They only take what they use. 64 GB for the VM leaves room for both and for the archive.
 - **The emergency stop takes both**, one after the other, and a stop of one side only its own. After a restart of the VM each side goes on
