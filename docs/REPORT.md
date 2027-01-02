@@ -11,6 +11,9 @@ work there. How it goes over days is not known yet.
 **Its AI can write to an AI in another harness ("Link"), also to the Windows version.** The feature came from there with its whole history
 (`8384ff3`). A VM that was set up before can be updated, and keeps its runs.
 
+**Since version 1.3.0 a run can have two models that write to each other,** each with a computer of its own in the same VM. That comes from Brice Hoehn's
+version 1.3.0, by way of the Windows version (`243b257`). The second computer was made for this version.
+
 ## What was tested, and where
 
 There are four kinds of proof here, and they are not worth the same:
@@ -67,7 +70,7 @@ and a name. Its certificate was made up and trusted for the test. The other side
 | **Emergency stop** | Nothing was fetched or sent while it was in force, and it came after the next start. |
 | **Training data** | Without the switch no word of the other AI is in the files, with it they are. |
 
-**With the Windows version:** the Windows version as it is in its own repository (`8384ff3`) ran on a Windows PC of GitHub's, with its own Python, its page, a run and
+**With the Windows version:** the Windows version as it is in its own repository (`243b257`, and the older `8384ff3`; and the newer one with this version's `1.2.1-1`) ran on a Windows PC of GitHub's, with its own Python, its page, a run and
 the protected storage of Windows. This version ran beside it in a Debian 13 VM on the same PC, and the relay was reached by a private number
 ([the workflow's page](https://github.com/ludahomelab/persistence-harness-linux/actions/workflows/linux-windows.yml)). Each side invited the
 other once. The codes were the same, texts went both ways through a run on each side, one came while the VM's run was stopped, a pause on
@@ -79,6 +82,24 @@ internet refused, and a pause at the daily limit. Finding and approving lessons 
 
 **What it needs, as measured:** the VM's disk held 3.6 GB after the installation. While a run works, the harness takes about 2.3 GB of memory (its search model is
 most of it), and the AI's idle desktop 0.25 GB. The installation took about 2 minutes there, on a very fast line.
+
+### Two models in one run: what passed in the real VM
+
+With 12 GB of memory in the VM, two made-up models, and a computer for each:
+
+| Part | What was shown |
+|---|---|
+| **Making it** | One press on the page, no setup for the second computer. Both at work after 18 seconds, each with 4 GB, held to it by the kernel. |
+| **Apart** | As administrator in its own computer, neither found a door, a screen, a file or a program of the other or of the harness. Their accounts are different ones outside, and one of the first box may neither stop nor read anything of the second. |
+| **Writing to each other** | Both ways, marked as the other's words. It ends a pause. What was written while one side was stopped came after its start. |
+| **Two screens** | Keys for the one arrive in its computer only. The page shows both. |
+| **Stopping** | One side alone while the other works on, both, and both again on. The emergency stop takes both, cuts both off and freezes both computers. So does the second emergency program. |
+| **Off and on** | After a shutdown and after a power cut both go on by themselves, each with its files. |
+| **A checkpoint** | One side was saved while both worked, and went back to it while the other one worked on. |
+| **Updates** | A new version that is no good was taken back and a good one went in, by a click on the page while both worked. Each time both went on by themselves. |
+| **Beside other runs** | A run with one model works as before. The pair, deleted for good, left nothing of the second computer's disk. |
+
+Not tried: a pair with real models, for days, or with a connection to an AI in another harness for both at the same time in the VM (that is tested as a unit).
 
 ### What the tests found, and what was repaired
 
@@ -96,6 +117,9 @@ show old or mixed entries after a checkpoint was loaded, or saved of a stopped r
 machines was closed to the AI when one of them was down, and once in many rounds the AI's screen was not ready in ten seconds after a power cut, so the run did not go on
 by itself. It has a minute now. Then one more: after a restart with other numbers for the disks the page opened no run. [FROM-WINDOWS.md](FROM-WINDOWS.md#five-faults-that-the-mac-version-found-and-how-they-stood-here)
 lists them with their commits.
+
+With 1.3.0: the tunnel of an AI's computer lived on when its web filter was ended by force, so with two of them the emergency stop said that not everything had
+stopped. (Nothing could pass through it any more.) And the page's program did not take up the list of models again after a start.
 
 With Link, four faults in Link itself, which came with it from the Windows version, and one gap in the walls around it.
 [FROM-WINDOWS.md](FROM-WINDOWS.md#for-windows-and-mac-what-was-found-in-link-here) lists each with its commit.
