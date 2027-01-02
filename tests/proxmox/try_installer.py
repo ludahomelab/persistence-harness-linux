@@ -466,10 +466,10 @@ def home() -> None:
       dnsmasq --interface=far.40 --bind-interfaces --except-interface=lo --dhcp-range=10.40.0.50,10.40.0.99,1h --server=1.1.1.1 --pid-file=/run/made-up-dns-2
       # a VNet
       pvesh create /cluster/sdn/zones --type simple --zone homezone; pvesh create /cluster/sdn/vnets --vnet lab --zone homezone --alias 'For - tests'
-      pvesh set /cluster/sdn; sleep 15; ip link show lab; ip addr add 10.50.0.1/24 dev lab; ip link set lab up
+      pvesh set /cluster/sdn; sleep 10; grep source /etc/network/interfaces; cat /etc/network/interfaces.d/sdn; ifreload -a; sleep 5; ip link show lab; ip addr add 10.50.0.1/24 dev lab; ip link set lab up
       iptables -t nat -A POSTROUTING -s 10.50.0.0/24 -o vmbr0 -j MASQUERADE
       dnsmasq --interface=lab --bind-interfaces --except-interface=lo --dhcp-range=10.50.0.50,10.50.0.99,1h --server=1.1.1.1 --pid-file=/run/made-up-dns-3
-      pvecm create made-up-home 2>&1 | tail -3; sleep 8; pvecm addnode OtherNode --force 1 2>&1 | tail -3; sleep 8; pvecm status | tail -20
+      pvecm create made-up-home 2>&1 | tail -3; sleep 8; pvecm addnode OtherNode --link0 10.0.2.77 2>&1 | tail -3; sleep 8; pvecm status | tail -20
       pveversion; pvesm status; pvesh get /nodes/$(uname -n)/network --type any_bridge --output-format json; cat /etc/pve/.members"""))
     person = Person(line())
     check("without the cluster's quorum it says so at once", "has lost its cluster" in person.see("Not finished|What should be in it", 90), person.words()[-400:])
