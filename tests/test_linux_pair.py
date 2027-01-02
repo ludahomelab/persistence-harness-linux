@@ -99,7 +99,8 @@ class Made(unittest.TestCase):
         computers.make(self.here)
         life = self.home / "life"
         life.mkdir()
-        with mock.patch.object(run_disks, "_off"), run_disks.allotted(power.VmPaths.at(self.second), life, "a" * 32):
+        room = mock.patch.object(run_disks.shutil, "disk_usage", return_value=types.SimpleNamespace(free=2**50))  # (not what is tested here)
+        with room, mock.patch.object(run_disks, "_off"), run_disks.allotted(power.VmPaths.at(self.second), life, "a" * 32):
             run_disks.name_run(life, "a" * 32)
         disk = run_disks.disk_of(self.second, life)
         self.assertTrue(disk.is_relative_to(self.second))

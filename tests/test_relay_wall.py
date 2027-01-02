@@ -174,7 +174,9 @@ class TheWall(unittest.TestCase):
     def test_a_store_that_changes_in_that_moment_is_read_again(self):
         self.keep("https://relay.example.com")
         more = [f"https://relay{n}.example.com" for n in range(2)]
-        self.side_files_refused(then=lambda: more and self.keep(more.pop()))
+        # (The time of a file goes in the steps of the system's clock, on Linux up to 10 ms. A change in the same step as the one
+        # before is seen at the next request, which looks anew.)
+        self.side_files_refused(then=lambda: more and (time.sleep(0.03), self.keep(more.pop())))
         self.wall.ready()
         self.assertEqual((self.wall.problem, len(self.wall.hosts), more), ("", 3, []))
 
