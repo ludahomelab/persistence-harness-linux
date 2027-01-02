@@ -45,6 +45,9 @@ class Page:
         return status, text
 
     def get(self, path):
+        # (from 1.3.0 on a read says which run it is for only where that is asked, as the page itself does it)
+        if path.partition("?")[0] in ("/api/diagnostics", "/api/health", "/api/life"):
+            return self.plain(path)
         path += ("&" if "?" in path else "?") + f"run={self.run}"
         status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
         return status, json.loads(said or b"null")

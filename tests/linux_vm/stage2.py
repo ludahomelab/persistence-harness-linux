@@ -246,7 +246,7 @@ def run() -> int:
 
     # ---- what else the page has ------------------------------------------------------------------------
     for path in ("/api/training", "/api/training/lessons", "/api/diagnostics", "/api/machine", "/api/remote", "/api/devices", "/api/notices"):
-        status, said = (page.plain if path == "/api/diagnostics" else page.get)(path)
+        status, said = page.get(path)
         check(f"the page's {path}", status == 200, json.dumps(said)[:160])
     print(host("persistence-harness status"))
     second = host("runuser -u persistence -- /usr/bin/python3 -I /opt/persistence-harness/linux/emergency.py")
