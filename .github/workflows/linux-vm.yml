@@ -217,6 +217,7 @@ jobs:
       - name: What it looked like
         if: always()
         run: |
+          mkdir -p out
           tail -20 /tmp/github.log || true
           python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager -u ph-app -u ph-root -u "ph-box*" -u "ph-machine*" -u "ph-screen*" | tail -120 | cut -c1-300' || true
           python3 tests/linux_vm/vm.py get /root/stage1 out/ || true
