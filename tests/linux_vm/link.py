@@ -403,22 +403,34 @@ def https() -> None:
     connect(NAME_RELAY, NAME_KEY, invites=False)
     talk()
     walls(NAME_RELAY)
-    seen = "for u in https://www.debian.org/ https://deb.debian.org/; do curl -sS -m 20 --retry 3 --retry-all-errors -o /dev/null -w \"$u %{http_code}\\n\" $u 2>&1; done; echo seen-$((60+$N))"
+    name, address = one_address()
+    seen = f"for u in https://{name}/ https://deb.debian.org/; do curl -sS -m 20 --retry 3 --retry-all-errors -o /dev/null -w \"$u %{{http_code}}\\n\" $u 2>&1; done; echo seen-$((60+$N))"
     before = shell(seen.replace("$N", "1"), "seen-61")
-    check("(the AI reaches two public websites)", "www.debian.org/ 200" in before and "deb.debian.org/ 200" in before, before)
-    a_public_relay("https://www.debian.org")
+    check(f"(the AI reaches two public websites; {name} is {address} for everybody)", f"{name}/ 200" in before and "deb.debian.org/ 200" in before, before)
+    a_public_relay(f"https://{name}")
     during = shell(seen.replace("$N", "2"), "seen-62")
     check("once one of them is a relay of the harness, the AI's computer is kept away from it, and only from it",
-          "www.debian.org/ 200" not in during and "deb.debian.org/ 200" in during, during)  # fmt: skip
-    # (this name has other addresses for other askers, so the one that the filter's own name server gives)
-    address = host(f"cd {paths.CODE}/vm && python3 -c 'import egress_proxy as e; print(e.dns_a(\"www.debian.org\", e.PUBLIC_DNS[0], None)[0][0])'")
+          f"{name}/ 200" not in during and "deb.debian.org/ 200" in during, during)  # fmt: skip
     by_number = shell(f"curl -sSk -m 10 --resolve elsewhere.example:443:{address} --noproxy elsewhere.example https://elsewhere.example/ -o /dev/null -w 'got %{{http_code}}\\n' 2>&1; "
                       f"curl -sSk -m 10 https://{address}/ -o /dev/null -w 'got %{{http_code}}\\n' 2>&1; echo seen-$((60+3))", "seen-63")
     check("also not by its number", by_number and not any(f"got {n}" in by_number for n in "12345"), by_number)
     print(host(f"cat {paths.MACHINE}/logs/egress/refused-*.jsonl | grep -m2 relay"))
     a_public_relay(None)
     after = shell(seen.replace("$N", "4"), "seen-64")
-    check("and it is open again when it is a relay no more", "www.debian.org/ 200" in after, after)
+    check("and it is open again when it is a relay no more", f"{name}/ 200" in after, after)
+
+
+def one_address() -> tuple[str, str]:
+    """A public website with one address, the same one for everybody who asks. (www.debian.org has several,
+    and a name server gives now these and now those. So the address that the test asked for was at times not
+    one that the filter had been told, and on Dec 29 a release was stopped by that.)"""
+    for name in ("lists.debian.org", "bugs.debian.org", "www.gnu.org", "www.kernel.org", "www.python.org"):
+        found = host(f"cd {paths.CODE}/vm && python3 -c 'import egress_proxy as e; print(*sorted({{a for s in e.PUBLIC_DNS * 3 for a in e.dns_a(\"{name}\", s, None)[0]}}))' 2>/dev/null").split()
+        answer = host(f"curl -sS -m 15 -o /dev/null -w '%{{http_code}}' https://{name}/ 2>&1")
+        print(f"      {name}: {found} {answer}")
+        if len(found) == 1 and answer.endswith("200"):
+            return name, found[0]
+    raise SystemExit("none of the public websites has one address and answers now")
 
 
 def a_public_relay(url) -> None:

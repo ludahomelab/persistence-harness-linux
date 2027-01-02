@@ -98,7 +98,9 @@ than all of that, two VMs are better.
   a repair on the other. What is different here is in the Linux files.
 - **The AI's computer is refused every relay, also one on the internet.** For one at home the walls were there already. A relay on a VPS is a
   public address, which the filter let through. Now the filter looks into the store of the connections before each request and refuses the
-  relay by its name and by every address of that name. It reads the store itself, so nobody can forget to tell it.
+  relay by its name and by every address of that name. It reads the store itself, so nobody can forget to tell it. The addresses are
+  what both public name servers say, asked again each minute. A name whose addresses change from one question to the next can have one that the
+  filter has not been told. A relay of one's own has one address, so this leaves out only big websites, which are no relays.
 - **The whole address is refused, not only the relay's port.** With a name and https all sites of a web server share one port, so the
   relay's port alone cannot be told apart. The price: other websites on that same VPS are closed to the AI too.
 - **If the store cannot be read, the AI's internet is off,** as for every other question that the filter cannot answer. The reason is in the

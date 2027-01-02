@@ -1,0 +1,57 @@
+name: Update from the real GitHub
+
+# Started by hand after a release: an older version in a VM, a run made with it, and then one click on the page, as on the
+# owner's VM. Everywhere else in the tests GitHub is made up, because a release can only be tried before it exists that way.
+on:
+  workflow_dispatch:
+    inputs:
+      old:
+        description: The version to begin with (a tag)
+        required: true
+      new:
+        description: The version that the page is to offer (1.2.1-2)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VM_WORK: /mnt/vm
+      OLD: ${{ inputs.old }}
+      NEW: ${{ inputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/debian-vm
+      - name: The older version, installed from a clone as the guide says
+        run: |
+          nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
+          git archive --format=tar.gz -o /tmp/source.tgz HEAD
+          python3 tests/linux_vm/vm.py put /tmp/source.tgz /root/
+          git branch -f before "$(git rev-parse "$OLD^{commit}")"
+          git bundle create /tmp/old.bundle before
+          python3 tests/linux_vm/vm.py put /tmp/old.bundle /var/tmp/
+          python3 tests/linux_vm/vm.py run "mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz; chmod 644 /var/tmp/old.bundle; useradd -m owner; apt-get install -y -q git >/dev/null
+            cd /home/owner && runuser -u owner -- git clone -q -b before /var/tmp/old.bundle persistence-harness-linux && cd persistence-harness-linux && ./install.sh"
+      - name: A run made by it, with a checkpoint and a planned message
+        timeout-minutes: 15
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py old'
+      - name: One click
+        timeout-minutes: 20
+        run: python3 tests/linux_vm/vm.py run "cd /root && python3 -B source/tests/linux_vm/restart.py really '$NEW'"
+      - name: The run opens, has everything, and goes on
+        timeout-minutes: 15
+        run: |
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py opens clicked-51'
+          python3 tests/linux_vm/vm.py off
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py opens restarted-52'
+      - name: What it looked like
+        if: always()
+        run: python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager -u ph-app -u ph-root -u ph-update | tail -80 | cut -c1-300' || true
