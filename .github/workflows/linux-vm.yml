@@ -378,17 +378,20 @@ jobs:
       - name: Two relays beside the VM, one with http and a number, one with https and a name
         run: |
           docker compose -f relay/paste-home.yaml -p home up -d
-          # (Port 443 of GitHub's machine is at times taken for a moment. Docker then leaves a container that runs with no port at all, so it is made anew.)
-          export RELAY_DOMAIN=relay.made-up.internal
-          for again in 1 2 3 4 5 6; do
-            if docker compose -f relay/paste-vps.yaml -p vps up -d; then
-              sleep 15
-              curl -sSk -m 10 --resolve $RELAY_DOMAIN:443:127.0.0.1 https://$RELAY_DOMAIN/health && break
-            fi
-            sudo ss -ltnp 'sport = :443'; docker compose -f relay/paste-vps.yaml -p vps down; sleep 10
-          done
-          docker ps
           mine=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+')
+          # (Some of GitHub's machines have a program of their own on port 443 of 127.0.0.2, so the relay takes the ports of one address, not of
+          # all. After a port that was taken Docker leaves a container that runs with no port at all. So it is asked, and made anew.)
+          printf 'services:\n  caddy:\n    ports: !override ["%s:80:80", "%s:443:443"]\n' "$mine" "$mine" > /tmp/here.yaml
+          export RELAY_DOMAIN=relay.made-up.internal
+          vps() { docker compose -f relay/paste-vps.yaml -f /tmp/here.yaml -p vps "$@"; }
+          for again in 1 2 3 4 5 6; do
+            if vps up -d; then
+              sleep 15
+              curl -sSk -m 10 --resolve "$RELAY_DOMAIN:443:$mine" "https://$RELAY_DOMAIN/health" && there=yes && break
+            fi
+            sudo ss -ltnp 'sport = :443'; vps down; sleep 10
+          done
+          docker ps; [ "$there" = yes ]
           key() { docker compose -f relay/$1.yaml -p $2 exec -T relay cat /data/access-key.txt; }
           echo "RELAYS=HOME_RELAY=http://$mine:8787 NAME_RELAY=https://relay.made-up.internal KEY=$(key paste-home home) NAME_KEY=$(RELAY_DOMAIN=x key paste-vps vps)" >> "$GITHUB_ENV"
           RELAY_DOMAIN=x docker compose -f relay/paste-vps.yaml -p vps exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > /tmp/made-up-ca.crt
