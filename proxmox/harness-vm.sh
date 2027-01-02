@@ -28,8 +28,9 @@ TITLE="Persistence Harness"
 
 KIND=full NAME='' VMID='' BRIDGE='' VLAN='' STORAGE='' ACCOUNT='' HASH=''
 MEMORY=8192 CORES=4 DISK=40 CPU=host ADMIN=yes ONBOOT=1
-WORK='' OURS='' STAGE=asking STATUS_LINE=0 SAID=0 BOOT='' LISTENER='' ANSWER='' WHY='' BOX=''
-NODE=$(uname -n) NODE=${NODE%%.*} NODE=${NODE,,}
+WORK='' OURS='' STAGE=asking WHERE='' STATUS_LINE=0 SAID=0 BOOT='' LISTENER='' ANSWER='' WHY='' BOX=''
+NODE=$(uname -n)
+NODE=${NODE%%.*} # (Proxmox's own name of this node is the same, with its capitals)
 
 # ---- what it says ---------------------------------------------------------------------------------------------------
 
@@ -46,6 +47,8 @@ note() { # the newest line of a long step, in place of the one before
     STATUS_LINE=1
 }
 fail() { SAID=1; clear_line; printf '\n \033[31mNot finished:\033[0m %s\n' "$*" >&2; exit 1; }
+
+trap 'WHERE="line $LINENO: $BASH_COMMAND"' ERR
 
 # ---- the boxes ------------------------------------------------------------------------------------------------------
 
@@ -64,6 +67,17 @@ stop_here() { say "Stopped. Nothing was made."; exit 0; }
 # ---- what is there on Proxmox ---------------------------------------------------------------------------------------
 
 json() { perl -CO -MJSON -0777 -e 'my $d = decode_json(<STDIN>); '"$1"; } # (Proxmox itself is written in Perl, so this is there)
+
+# What Proxmox answers goes to a file, and from there into short lines. If it refuses, or says something that is no
+# answer, its own words are shown, so that nobody looks for the fault in the wrong place.
+facts() { # facts <file> <Perl: lines of it> <command...>
+    local file=$WORK/$1 lines=$2
+    shift 2
+    if "$@" >"$file.json" 2>"$file.said" </dev/null && json "$lines" <"$file.json" >"$file" 2>>"$file.said"; then return 0; fi
+    clear_line
+    { head -c 600 "$file.json"; echo; cat "$file.said"; } | grep -v '^ *$' | tail -n 12 | sed 's/^/     /' >&2 || true
+    fail "Proxmox did not answer this as it should:  $*"
+}
 
 check_host() {
     [ "$(id -u)" = 0 ] || fail "This needs root. Open the Shell of the node in Proxmox, signed in as root."
@@ -87,53 +101,74 @@ check_host() {
     [ "$(df --output=avail -k /var/tmp | tail -1)" -gt 1500000 ] || fail "Proxmox's own disk has less than 1.5 GB free (/var/tmp). Make some room first."
 }
 
-machines() { pvesh get /cluster/resources --type vm --output-format json | json 'print join("\t", $_->{vmid}, $_->{name} // ""), "\n" for @$d'; }
+check_cluster() {
+    [ -d "/etc/pve/nodes/$NODE" ] || fail "This machine is called $NODE, but Proxmox has no node with that name. Is it the Shell of the node itself?"
+    facts quorum 'print !$d->{cluster} || $d->{cluster}{quorate} ? "yes" : "no"' cat /etc/pve/.members
+    [ "$(cat "$WORK/quorum")" = yes ] || fail "This node has lost its cluster (no quorum), and Proxmox makes no VM then. Are the other nodes on?"
+}
+
+read_machines() { facts machines 'print join("\t", $_->{vmid}, $_->{name} // ""), "\n" for @$d' pvesh get /cluster/resources --type vm --output-format json; }
 
 volumes_of() { # volumes with this number on any storage that works, whoever made them
     local store
-    pvesm status --enabled 1 2>/dev/null | awk 'NR > 1 && $3 == "active" {print $1}' | while read -r store; do
-        timeout 20 pvesm list "$store" --vmid "$1" 2>/dev/null | awk 'NR > 1 {print $1}' | grep -v ':backup/' || true
-    done
+    while read -r store; do
+        timeout 20 pvesm list "$store" --vmid "$1" 2>/dev/null </dev/null | awk 'NR > 1 {print $1}' | grep -v ':backup/' || true
+    done <"$WORK/stores"
 }
 
 id_is_free() { # says in WHY why not
     WHY=''
     [[ $1 =~ ^[1-9][0-9]{2,8}$ ]] || { WHY="An ID is a number from 100 to 999999999."; return 1; }
     local name
-    if name=$(machines | awk -F'\t' -v id="$1" '$1 == id {print $2; found = 1} END {exit !found}'); then
+    read_machines
+    if name=$(awk -F'\t' -v id="$1" '$1 == id {print $2; found = 1} END {exit !found}' "$WORK/machines"); then
         WHY="The ID $1 is taken${name:+ by \"$name\"}."
         return 1
     fi
-    pvesh get /cluster/nextid --vmid "$1" >/dev/null 2>&1 || { WHY="Proxmox says that the ID $1 is taken."; return 1; }
+    if ! pvesh get /cluster/nextid --vmid "$1" >/dev/null 2>"$WORK/nextid.said" </dev/null; then
+        # (also where the datacenter's settings keep numbers of deleted VMs from being used again)
+        WHY="Proxmox does not give out the ID $1: $(grep -v '^ *$' "$WORK/nextid.said" | tail -n 1 | sed 's/^vmid: *//' | cut -c1-200)"
+        return 1
+    fi
     [ -z "$(volumes_of "$1")" ] || { WHY="There is still a disk of an older VM with the ID $1 on a storage. This does not touch it."; return 1; }
 }
 
-free_id() {
-    local id
-    id=$(pvesh get /cluster/nextid | tr -dc 0-9)
-    until id_is_free "$id"; do id=$((id + 1)); done
-    printf '%s' "$id"
+find_free_id() { # into FREE. Empty if there is none near the one that Proxmox proposes
+    local try
+    FREE=$(pvesh get /cluster/nextid 2>/dev/null </dev/null | tr -dc 0-9) || true
+    [ -n "$FREE" ] || return 0
+    for ((try = 0; try < 100; try++)); do
+        ! id_is_free "$FREE" || return 0
+        FREE=$((FREE + 1))
+    done
+    FREE=''
 }
 
-bridges() {
-    pvesh get "/nodes/$NODE/network" --type any_bridge --output-format json 2>/dev/null |
-        json 'for (sort { $a->{iface} cmp $b->{iface} } @$d) { my $c = $_->{comments} // $_->{alias} // ""; $c =~ s/\s+/ /g; print join("\t", $_->{iface}, ($_->{bridge_vlan_aware} ? "VLAN aware  " : "") . $c), "\n" }'
+# One line for each bridge, and for each VNet of Proxmox's SDN: name, whether the VM can have a VLAN tag there, and words
+read_bridges() {
+    facts bridges 'for (sort { $a->{iface} cmp $b->{iface} } @$d) {
+        my $vnet = ($_->{type} // "") eq "vnet";
+        my $aware = $_->{bridge_vlan_aware} || $_->{vlanaware};
+        my $c = $_->{comments} // $_->{alias} // ""; $c =~ s/\s+/ /g; $c =~ s/^[ -]+//;
+        $c = join "  ", ($vnet ? "SDN" : ()), ($aware ? "VLAN aware" : ()), (!$vnet && !$_->{active} ? "(not active)" : ()), substr($c, 0, 50);
+        print join("\t", $_->{iface}, ($vnet && !$aware ? "no" : "yes"), $c), "\n" }' \
+        pvesh get "/nodes/$NODE/network" --type any_bridge --output-format json
 }
 
 # One line for each storage that can hold the VM's disk: name, kind, free GB, whether it takes all of the size at once.
-storages() {
-    pvesh get /storage --output-format json >"$WORK/storage.json"
-    pvesm status --content images --enabled 1 2>/dev/null | awk 'NR > 1 && $3 == "active" {print $1, $2, int($6 / 1048576)}' | while read -r name kind free; do
-        case $kind in iscsi | iscsidirect | esxi | pbs) continue ;; esac
-        local whole=thin
-        [ "$kind" != lvm ] || whole=whole
-        if [ "$kind" = zfspool ]; then
-            whole=$(json 'my ($s) = grep { $_->{storage} eq "'"$name"'" } @$d; print $s->{sparse} ? "thin" : "whole"' <"$WORK/storage.json")
-        fi
-        printf '%s %s %s %s\n' "$name" "$kind" "$free" "$whole"
-    done
+read_storages() {
+    facts sparse 'print "$_->{storage}\n" for grep { $_->{sparse} } @$d' pvesh get /storage --output-format json
+    facts stores 'print "$_->{storage}\n" for grep { $_->{active} && $_->{type} !~ /^(pbs|esxi)$/ } @$d' \
+        pvesh get "/nodes/$NODE/storage" --enabled 1 --output-format json
+    json 'for (@$d) {
+        next if !$_->{active} || ",$_->{content}," !~ /,images,/ || $_->{type} =~ /^(iscsi|iscsidirect|esxi|pbs)$/;
+        printf "%s %s %d %s\n", $_->{storage}, $_->{type}, ($_->{avail} // 0) / 1073741824, $_->{type} eq "lvm" ? "whole" : $_->{type} =~ /^zfs/ ? "zfs" : "thin" }' <"$WORK/stores.json" |
+        while read -r name kind free whole; do
+            [ "$whole" != zfs ] || { whole=whole; ! grep -qxF "$name" "$WORK/sparse" || whole=thin; }
+            printf '%s %s %s %s\n' "$name" "$kind" "$free" "$whole"
+        done >"$WORK/storages"
 }
-storage_fact() { storages | awk -v s="$STORAGE" -v n="$1" '$1 == s {print $n}'; }
+storage_fact() { awk -v s="$STORAGE" -v n="$1" '$1 == s {print $n}' "$WORK/storages"; }
 
 # ---- the questions --------------------------------------------------------------------------------------------------
 
@@ -147,7 +182,8 @@ ask_kind() {
 
 ask_name() {
     local names default=$NAME try=1 word base
-    names=$(machines | cut -f2)
+    read_machines
+    names=$(cut -f2 "$WORK/machines")
     if [ -z "$default" ]; then
         if [ "$KIND" = plain ]; then
             default=harness-one
@@ -164,7 +200,7 @@ ask_name() {
         word=${word//[[:space:]]/}
         if ! [[ $word =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || [[ $word =~ ^[0-9]+$ ]]; then
             tell "Hostname" "\"$word\" cannot be a hostname. Use letters, numbers and hyphens, with a letter or number at both ends, and not only numbers."
-        elif grep -qixF "$word" <<<"$names" && ! sure "Hostname" "There is a VM or container called \"$word\" already. In Tailscale and in your network the two would get in each other's way.\n\nUse the name anyway?" 11 --defaultno; then
+        elif grep -qixF "$word" <<<"$names" && ! sure "Hostname" "There is a VM or container called \"$word\" already. While both are there, your router may mix them up, and Tailscale calls the new one $word-1. Another name is better, also if you delete the old one later.\n\nUse the name anyway?" 13 --defaultno; then
             continue
         else
             break
@@ -174,7 +210,8 @@ ask_name() {
 }
 
 ask_id() {
-    local default=${VMID:-$(free_id)} free
+    local default=$VMID free
+    [ -n "$default" ] || { begin "Looking for a free ID"; find_free_id; clear_line; default=$FREE; }
     free=$default
     while :; do
         ask "Proxmox ID" "The number of the VM in Proxmox.\n\nThe next free one is filled in. Press Enter to take it, or type another." "$default" 11
@@ -189,16 +226,20 @@ ask_id() {
 
 ask_bridge() {
     local list=() name words
-    while IFS=$'\t' read -r name words; do list+=("$name" "${words:- }"); done < <(bridges)
+    read_bridges
+    while IFS=$'\t' read -r name _ words; do list+=("$name" "${words:- }"); done <"$WORK/bridges"
     [ ${#list[@]} -gt 0 ] || fail "This Proxmox has no network bridge. Make one first: click the node, Network, Create, Linux Bridge."
     [ -n "$BRIDGE" ] || { BRIDGE=${list[0]}; [[ " ${list[*]} " != *" vmbr0 "* ]] || BRIDGE=vmbr0; }
     BOX="Network bridge"
     box --default-item "$BRIDGE" --menu "Which bridge does the VM's network card go to?" 17 76 8 "${list[@]}" || stop_here
     BRIDGE=$ANSWER
+    can_tag || VLAN=''
 }
+can_tag() { ! awk -F'\t' -v b="$BRIDGE" '$1 == b && $2 == "no" {found = 1} END {exit !found}' "$WORK/bridges"; }
 
 ask_vlan() {
     local word=$VLAN
+    can_tag || { tell "VLAN" "$BRIDGE is a VNet of Proxmox's SDN that takes no VLAN tags of VMs. It brings its own."; return 0; }
     while :; do
         ask "VLAN" "The VLAN tag for the VM's network card, a number from 1 to 4094.\n\nLeave it empty for no VLAN tag. The VM takes its address by DHCP, so that network needs DHCP and a way to the internet." "$word" 13
         word=${ANSWER//[[:space:]]/}
@@ -222,7 +263,7 @@ storage_fits() { # name kind free whole
 
 ask_storage() {
     local list=() name kind free whole words fits=0
-    storages >"$WORK/storages"
+    read_storages
     [ -s "$WORK/storages" ] || fail "No storage of this Proxmox takes disks of VMs. Click Datacenter, Storage, and allow \"Disk image\" on one."
     while read -r name kind free whole; do
         words="$kind, $free GB free, "
@@ -339,6 +380,7 @@ settle() { # all of it on one page. Each line can be changed, until you say that
             make)
                 # (what was free when it was asked can be taken by now)
                 if ! id_is_free "$VMID"; then tell "Proxmox ID" "$WHY"; at=id; continue; fi
+                read_storages
                 if ! storage_fits "$STORAGE" "$(storage_fact 2)" "$(storage_fact 3)" "$(storage_fact 4)"; then tell "Storage" "$WHY"; at=storage; continue; fi
                 return 0
                 ;;
@@ -392,7 +434,7 @@ at_the_end() {
     trap '' INT TERM HUP
     no_more_listening
     [ -z "$WORK" ] || rm -rf "$WORK"
-    if [ $code = 0 ] || [ $code -ge 129 ] || [ $SAID = 1 ]; then :; else printf '\n Not finished: something went wrong that this did not expect.\n' >&2 || true; fi
+    if [ $code = 0 ] || [ $code -ge 129 ] || [ $SAID = 1 ]; then :; else printf '\n Not finished: something went wrong that this did not expect.\n     %s\n' "$WHERE" >&2 || true; fi
     if [ $code != 0 ] && [ "$STAGE" = making ] && is_ours; then
         take_away || true
     elif [ $code -ge 129 ] && [[ $STAGE =~ ^(asking|making)$ ]]; then
@@ -687,7 +729,8 @@ keep_clean() {
     begin "Taking the snapshot \"clean\""
     STAGE=kept
     quiet "The VM did not shut down." qm shutdown "$VMID" --timeout 300
-    if [ "$(pvesh get "/nodes/$NODE/qemu/$VMID/feature" --feature snapshot --output-format json | json 'print $d->{hasFeature} ? 1 : 0')" = 1 ]; then
+    facts feature 'print $d->{hasFeature} ? "yes" : "no"' pvesh get "/nodes/$NODE/qemu/$VMID/feature" --feature snapshot --output-format json
+    if [ "$(cat "$WORK/feature")" = yes ]; then
         quiet "The snapshot could not be taken. The VM stays." qm snapshot "$VMID" clean --description "An empty Debian, before any test"
         done_ "Snapshot \"clean\" is taken"
     else
@@ -736,12 +779,14 @@ main() {
     trap stopped_by_hand INT
     trap window_closed HUP TERM
     WORK=$(mktemp -d /var/tmp/harness-vm.XXXXXX)
+    check_cluster
+    read_storages
     [ "$CORES" -le "$(nproc)" ] || CORES=$(nproc)
     ask_kind
     ask_name
     ask_id
     ask_bridge
-    ask_vlan
+    ! can_tag || ask_vlan
     ask_storage
     ask_account
     ask_password

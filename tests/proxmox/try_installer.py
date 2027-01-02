@@ -143,7 +143,7 @@ def answer(kind: str = "full", name=None, vmid=None, bridge=None, vlan=None, sto
         ("name", lambda: person.fill("The VM's hostname", name)),
         ("id", lambda: person.fill("The number of the VM", vmid)),
         ("bridge", lambda: person.choose("Which bridge", bridge or "vmbr0")),
-        ("vlan", lambda: person.fill("The VLAN tag", vlan)),
+        ("vlan", lambda: vlan is False or person.fill("The VLAN tag", vlan)),  # (False: it must not be asked)
         ("storage", lambda: person.choose("Which storage", storage or r"local-lvm")),
         ("account", lambda: person.fill("A name for your own account", account)),
         ("password", lambda: person.fill("A password for", PASSWORD)),
@@ -270,7 +270,7 @@ def console(name: str, vmid: str, hostname: str) -> None:
 
 
 def shot(vmid: str, name: str) -> str:
-    out(f"pvesh create /nodes/node/qemu/{vmid}/monitor --command 'screendump /run/shot.ppm'")
+    out(f"pvesh create /nodes/{pve.NODE}/qemu/{vmid}/monitor --command 'screendump /run/shot.ppm'")
     pve.copy("root@127.0.0.1:/run/shot.ppm", str(OUT / f"{name}.ppm"))
     return (OUT / f"{name}.ppm").read_bytes()[:20].decode("latin-1").split("\n")[1]
 
@@ -316,7 +316,7 @@ def whole() -> None:
     print(said[-30000:])
     check("the harness works in it: a whole run through the page", said.rstrip().endswith("ended 0"), said[-300:])
     check("the VM's SPICE screen shows the AI's desktop, 1280 x 800", size == "1280 800", size)
-    ticket = out("pvesh create /nodes/node/qemu/100/spiceproxy --output-format json")
+    ticket = out(f"pvesh create /nodes/{pve.NODE}/qemu/100/spiceproxy --output-format json")
     check("Proxmox gives a SPICE sign-in for it", '"tls-port"' in ticket, ticket[:80])
     guest("100", "rm -f /root/run.txt")
     began = time.monotonic()
@@ -347,7 +347,7 @@ def second_disk() -> None:
       printf '\nauto vmbr1\niface vmbr1 inet manual\n\tbridge-ports none\n\tbridge-stp off\n\tbridge-fd 0\n\tbridge-vlan-aware yes\n\tbridge-vids 2-4094\n#made up for the tests\n' >> /etc/network/interfaces
       sysctl -q net.ipv4.ip_forward=1; iptables -t nat -A POSTROUTING -s 10.30.0.0/24 -o vmbr0 -j MASQUERADE
       dnsmasq --interface=vmbr1.30 --bind-interfaces --dhcp-range=10.30.0.50,10.30.0.99,1h --server=1.1.1.1 --pid-file=/run/made-up-dns
-      pvesm status; pvesh get /nodes/node/network --type any_bridge --output-format json"""))
+      pvesm status; pvesh get /nodes/$(uname -n)/network --type any_bridge --output-format json"""))
 
 
 def plain() -> None:
@@ -413,6 +413,83 @@ def plain() -> None:
     if len(rounds) > 1:
         words = [out(f"qm config {vmid} | sed -n 's/^smbios1: uuid=//p'") for vmid in out("qm list | awk 'NR>1{print $1}'").split()]
         check("each VM has its own number of its hardware", len(set(words)) == len(words), words)
+
+
+def home() -> None:
+    """A Proxmox that has grown at home: a cluster whose other node is off, a range for IDs, storages that are gone or belong to
+    the other node, a VNet of SDN, an older bridge without VLAN awareness, and an older VM with the same name."""
+    second_disk()
+    print(out(r"""
+      mkdir -p /etc/pve/nodes/OtherNode/qemu-server /mnt/big
+      printf 'name: old-harness\nmemory: 64\nscsihw: virtio-scsi-single\n' > /etc/pve/nodes/OtherNode/qemu-server/205.conf
+      qm create 210 --name old-harness --memory 64
+      mount --bind /mnt/dir /mnt/big; pvesm add dir Big-Folder --path /mnt/big --content images
+      printf '\nnfs: gone\n\texport /x\n\tpath /mnt/pve/gone\n\tserver 10.0.2.99\n\tcontent images\n\ndir: elsewhere\n\tpath /mnt/elsewhere\n\tcontent images\n\tnodes OtherNode\n\npbs: backups\n\tdatastore x\n\tserver 10.0.2.98\n\tcontent backup\n\tusername root@pam\n' >> /etc/pve/storage.cfg
+      pvesh set /cluster/options --next-id lower=300,upper=400
+      # the older kind of bridge: no VLAN awareness, one port (a bond), and behind it a network that knows VLAN 40
+      ip link add far type veth peer name near; ip link add bond9 type bond mode active-backup; ip link set near master bond9
+      printf '\nauto vmbr2\niface vmbr2 inet manual\n\tbridge-ports bond9\n\tbridge-stp off\n\tbridge-fd 0\n#- Küche & Büro, "alt"\n' >> /etc/network/interfaces
+      ip link add vmbr2 type bridge; ip link set bond9 master vmbr2; for one in far near bond9 vmbr2; do ip link set $one up; done
+      ip link add link far name far.40 type vlan id 40; ip addr add 10.40.0.1/24 dev far.40; ip link set far.40 up
+      iptables -t nat -A POSTROUTING -s 10.40.0.0/24 -o vmbr0 -j MASQUERADE
+      dnsmasq --interface=far.40 --bind-interfaces --except-interface=lo --dhcp-range=10.40.0.50,10.40.0.99,1h --server=1.1.1.1 --pid-file=/run/made-up-dns-2
+      # a VNet
+      pvesh create /cluster/sdn/zones --type simple --zone homezone; pvesh create /cluster/sdn/vnets --vnet lab --zone homezone --alias 'For - tests'
+      pvesh set /cluster/sdn; sleep 15; ip link show lab; ip addr add 10.50.0.1/24 dev lab; ip link set lab up
+      iptables -t nat -A POSTROUTING -s 10.50.0.0/24 -o vmbr0 -j MASQUERADE
+      dnsmasq --interface=lab --bind-interfaces --except-interface=lo --dhcp-range=10.50.0.50,10.50.0.99,1h --server=1.1.1.1 --pid-file=/run/made-up-dns-3
+      pvecm create made-up-home 2>&1 | tail -3; sleep 8; pvecm addnode OtherNode --force 1 2>&1 | tail -3; sleep 8; pvecm status | tail -20
+      pveversion; pvesm status; pvesh get /nodes/$(uname -n)/network --type any_bridge --output-format json; cat /etc/pve/.members"""))
+    person = Person(line())
+    check("without the cluster's quorum it says so at once", "has lost its cluster" in person.see("Not finished|What should be in it", 90), person.words()[-400:])
+    person.end()
+    out("pvecm expected 1; sleep 5")
+    known = {}
+    before = host_now()
+    person = Person(line())
+    person.choose("What should be in it", "Only Debian")
+    person.fill("The VM's hostname", "first-vm")
+    person.fill("The number of the VM", "205")
+    check("the ID of a VM on the node that is off is refused", person.see("is taken"))
+    person.type(ENTER)
+    person.fill("The number of the VM", "299")
+    check("an ID outside of the datacenter's own range: Proxmox decides, in its words", person.see("Proxmox does not give out|Which bridge"), person.look()[-700:])
+    for _ in range(3):
+        person.type(ESCAPE)
+        time.sleep(1.5)
+    person.end()
+    for name, about in {"first-vm": {"bridge": "lab", "vlan": False, "storage": "Big-Folder"},
+                        "old-harness": {"bridge": "vmbr2", "vlan": "40", "storage": "local-lvm"}}.items():  # fmt: skip
+        person = answer("plain", name=name, upto="id" if name == "old-harness" else "", **about)
+        if name == "old-harness":
+            check("the name of an older VM is asked about, with what would happen", "-1" in person.see("There is a VM or container called"), person.look())
+            person.type("\x1b[D" + ENTER)  # (from No to Yes: the new one sits beside the old one until that is deleted)
+            person.see("The number of the VM")
+            person.fill("The number of the VM", None)
+            person.choose("Which bridge", about["bridge"])
+            person.fill("The VLAN tag", about["vlan"])
+            check("storages that are gone or belong to another node are not offered", not re.search("gone|elsewhere|backups", person.see("Which storage")), person.look())
+            person.choose("Which storage", about["storage"])
+            person.fill("A name for your own account", "maria")
+            person.fill("A password for", PASSWORD)
+            person.fill("The same password once more", PASSWORD)
+        seen = person.see("Is this right")
+        vmid = re.search(r"Proxmox ID:\s+(\d+)", seen)[1]
+        check(f"{name}: the proposed ID is from the datacenter's own range", 300 <= int(vmid) < 400, vmid)
+        picture(person, name)
+        said = make(person, 2400)
+        code = person.end()
+        if not check(f"{name}: an empty Debian is ready", code == 0 and "ready and on" in said, f"exit {code}"):
+            print(person.words()[-4000:])
+            continue
+        settings(name, vmid, name=name, storage=about["storage"], bridge=about["bridge"], vlan=about["vlan"] or None, disk="40", cores=out("nproc") if int(out("nproc")) < 4 else "4")
+        known[name] = {**inside(name, vmid, name), "address": guest(vmid, "hostname -I").split()[0]}
+        console(name, vmid, name)
+        secrets(name, vmid)
+        out(f"qm shutdown {vmid} --timeout 120 || qm stop {vmid}")  # (this Proxmox has no memory for two at a time)
+    check("the addresses are those of their networks", [known[name]["address"][:6] for name in ("first-vm", "old-harness")] == ["10.50.", "10.40."], known)
+    check("the older VMs are as they were", out("qm config 210 | grep -c old-harness; grep -c old-harness /etc/pve/nodes/OtherNode/qemu-server/205.conf").split() == ["1", "1"])
+    same_host("a Proxmox that has grown", before, but=("VMs", "volumes", "network"))
 
 
 def stops() -> None:
@@ -569,6 +646,6 @@ def later() -> None:
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    {"whole": whole, "plain": plain, "stops": stops, "later": later}[sys.argv[1]]()
+    {"whole": whole, "plain": plain, "stops": stops, "later": later, "home": home}[sys.argv[1]]()
     print(f"\n{len(bad)} failed" + "".join(f"\n  {name}" for name in bad))
     sys.exit(bool(bad))

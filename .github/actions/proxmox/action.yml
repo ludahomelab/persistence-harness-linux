@@ -11,6 +11,7 @@ runs:
         sudo apt-get update -qq
         sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils seabios ovmf
         sudo chmod 666 /dev/kvm
+        sudo swapoff -a # (a VM in a VM whose memory is swapped out crashed at times)
         python3 -m venv /tmp/venv && /tmp/venv/bin/pip install -q pexpect pyte
         grep -m1 'model name' /proc/cpuinfo; cat /sys/module/kvm_*/parameters/nested; free -g; df -h / /mnt
     - id: base
@@ -20,7 +21,7 @@ runs:
           /mnt/pve/pve.qcow2
           /mnt/pve/key
           /mnt/pve/key.pub
-        key: pve-93-2
+        key: pve-9-3-${{ env.PVE_ISO }}
     - name: Install Proxmox VE from its own ISO
       if: steps.base.outputs.cache-hit != 'true'
       shell: bash

@@ -25,11 +25,15 @@ jobs:
         include: # (five kinds of storage, one after the other, take two hours on a slow machine)
           - {part: plain, rounds: '0,1,2'}
           - {part: plain, rounds: '3,4'}
-    name: ${{ matrix.part }} ${{ matrix.rounds }}
+          # (a cluster, SDN, older bridges, storages that are gone; on the first Proxmox VE 9 too)
+          - {part: home}
+          - {part: home, pve: oldest}
+    name: ${{ matrix.part }} ${{ matrix.rounds }} ${{ matrix.pve }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
       PVE_WORK: /mnt/pve
+      PVE_ISO: ${{ matrix.pve || 'newest' }}
       OUT: ${{ github.workspace }}/out
       ROUNDS: ${{ matrix.rounds }}
       HARNESS_REF: ${{ github.ref_name }}
@@ -56,5 +60,5 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: proxmox-${{ matrix.part }}-${{ matrix.rounds }}
+          name: proxmox-${{ matrix.part }}-${{ matrix.rounds }}-${{ matrix.pve }}
           path: out
