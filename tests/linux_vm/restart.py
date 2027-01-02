@@ -6,6 +6,7 @@ from before made, which wrote the number down. The disks are moved from outside 
     python3 restart.py number <other|same>  whether the disk with the runs has the number that it had then (0: yes)
     python3 restart.py refused    the numbers are others, and the version from before opens no run
     python3 restart.py by-button  an update from the page, while it opens no run
+    python3 restart.py really <version>  the same with the release that the real GitHub has (real-update.yml)
     python3 restart.py opens <word>     the run opens, goes on, and has everything
     python3 restart.py load       back to the checkpoint from before
     python3 restart.py elsewhere  a run whose folder is another one now is refused
@@ -132,6 +133,20 @@ def by_button() -> int:
     return 0
 
 
+def really(wanted: str) -> int:
+    """The release that the real GitHub has, as the owner gets it: no made-up GitHub, and nothing set up for the test."""
+    up()
+    check("(this VM has no made-up GitHub)", not host("grep github.com /etc/hosts"))
+    now = update.look()
+    check(f"the page offers {wanted}, from the real GitHub", (now.get("update") or {}).get("state") == "offer" and now["update"]["version"] == wanted, json.dumps(now)[:1500])
+    began = time.monotonic()
+    status, said = update.click("")
+    now = update.how_it_ends()
+    check("one click puts it in", status == 200 and now.get("state") == "done", f"{time.monotonic() - began:.0f} s {json.dumps([said, now])[:500]}")
+    check("the program is that version now", update.own()["version"] == wanted, host("cat /opt/persistence-harness/BUILD.txt"))
+    return 0
+
+
 def has_everything() -> None:
     check("the page of the run opens", update.its_page(), state() + host("journalctl -b --no-pager -u ph-app | grep viewer | tail -3"))
     planned = page.get("/api/automation")[1].get("planned") or {}
@@ -216,7 +231,7 @@ def undone(way: str) -> int:
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
-    does = {"disk": disk, "old": old, "number": is_number, "refused": refused, "by-button": by_button, "opens": opens, "load": load, "elsewhere": elsewhere, "undone": undone}
+    does = {"disk": disk, "old": old, "number": is_number, "refused": refused, "by-button": by_button, "really": really, "opens": opens, "load": load, "elsewhere": elsewhere, "undone": undone}
     does[sys.argv[1]](*sys.argv[2:])
     if bad:
         print(host("journalctl -b --no-pager -u ph-app -u ph-update | tail -40 | cut -c1-300"))
