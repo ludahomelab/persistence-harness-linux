@@ -149,10 +149,11 @@ class Box:
                 raise Refused(f"this VM has {os.cpu_count()} processors, and {cpus} were asked for")
             if not SMALLEST_MB <= memory_mb < whole:
                 raise Refused(f"this VM has {whole} MB of memory, and {memory_mb} MB were asked for")
-            if (beside := sum(other.memory_mb for other in self.others if other.alive())) and memory_mb + beside >= whole:
+            if (beside := sum(other.memory_mb for other in self.others)) and memory_mb + beside >= whole:
                 raise Refused(f"this VM has {whole} MB of memory. The other AI's computer may use {beside} MB of it, and {memory_mb} MB "
                               "were asked for here. Give each of the two less, or give the VM more in Proxmox")
             self.clear()
+            self.memory_mb = memory_mb  # (from now on, because the two of a pair start at the same time)
             try:
                 self._disk()
                 self._keys()
@@ -171,7 +172,7 @@ class Box:
             except BaseException:
                 self.clear()
                 raise
-            self.lease, self.ended, self.memory_mb = lease, None, memory_mb
+            self.lease, self.ended = lease, None
             threading.Thread(target=self._watch, args=(lease,), daemon=True).start()
             say(f"the AI's computer {self.mine.number} is on: {cpus} processors, {memory_mb} MB")
             return {"on": True}
@@ -267,7 +268,7 @@ class Box:
         self._let_go()
         with contextlib.suppress(Refused):
             stop_unit(self.mine.box_unit, 150)
-        self.group = None
+        self.group, self.memory_mb = None, 0
         for _ in range(20):
             if not os.path.ismount(self.mine.root):
                 break
