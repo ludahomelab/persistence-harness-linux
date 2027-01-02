@@ -150,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [restarts, pairs, boots, boots-pair]
+        kind: [old, new-1, new-2, new-3]
     name: ${{ matrix.kind }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -166,9 +166,8 @@ jobs:
       - run: |
           R='cd /root && python3 -B source/tests/linux_vm/screen_probe.py'
           case ${{ matrix.kind }} in
-            restarts) python3 tests/linux_vm/vm.py run "$R 250" ;;
-            pairs) python3 tests/linux_vm/vm.py run "$R 250 pair" ;;
-            boots*) for n in $(seq 30); do python3 tests/linux_vm/vm.py run "sync" ; python3 tests/linux_vm/vm.py cut; python3 tests/linux_vm/vm.py again; python3 tests/linux_vm/vm.py run "$R boot $( [ ${{ matrix.kind }} = boots-pair ] && echo pair )"; done ;;
+            old) python3 tests/linux_vm/vm.py run "sed -i 's/^TTYReset=no/TTYReset=yes/; s/^TTYVHangup=no/TTYVHangup=yes/' /etc/systemd/system/ph-screen.service; grep ^TTY /etc/systemd/system/ph-screen.service; systemctl daemon-reload; $R 2500 pair" ;;
+            new*) python3 tests/linux_vm/vm.py run "grep ^TTY /etc/systemd/system/ph-screen.service; $R 2500 pair" ;;
           esac
 
   # Two models in one run, each with a computer of its own (linux/computers.py, tests/linux_vm/pair.py). 12 GB for the VM,

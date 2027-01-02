@@ -6,9 +6,10 @@ StopWhenUnneeded=yes
 
 [Service]
 TimeoutStartSec=90
+TimeoutStopSec=10
 User=persistence-screen
 ExecStart=/usr/bin/Xvfb :1 -screen 0 1280x800x24 -dpi 96 -nolisten tcp -noreset -s 0 -auth /run/persistence-harness-screen-2/auth
-ExecStartPost=/bin/sh -c 'for n in $(seq 600); do [ -S /tmp/.X11-unix/X1 ] && exit 0; sleep 0.1; done; exit 1'
+ExecStartPost=/bin/sh -c 'for n in $(seq 250); do [ -S /tmp/.X11-unix/X1 ] && exit 0; sleep 0.1; done; exit 1'
 Restart=no
 IPAddressDeny=any
 NoNewPrivileges=yes
