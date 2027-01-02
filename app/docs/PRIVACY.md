@@ -21,6 +21,9 @@ Questions: https://github.com/bricehoehn/persistence-harness/issues
 - Everything in a run: your messages and the model's, what the model reads,
   writes and does, its notes and memory, and pictures of its computer's screen.
 - The model's computer: its disk with all its files, also those you sent it.
+- In a run with two models, messages between them appear in their histories.
+  A separate database on this PC stores the channel messages and their
+  delivery records. Each model can pass on details from its own run.
 - Files the model sent you, until you delete them. Checkpoints keep a copy.
 - A record of the places the model's computer connected to: names, addresses,
   times and amounts of data, not the contents.
@@ -155,7 +158,7 @@ engine program, it receives everything the model reads and writes. This program
 does not control what that engine keeps or sends on; its maker's terms apply. A
 key you give for it is protected by Windows for your account.
 
-**New versions.** "Settings", "Application" has the switch "Look for new
+**New versions on Windows.** "Settings", "Application" has the switch "Look for new
 versions". While it is on, the program asks its page at GitHub which version is
 the newest: when you open its window, at most once an hour, and once a day while
 it stays open. "Check now" asks at once. If you press "Update now", the new
@@ -165,6 +168,12 @@ which version you have. Switch it off, and it does not ask.
 A version that has no such switch there does not look for new ones and contacts
 nobody about them. You find them here:
 https://github.com/bricehoehn/persistence-harness/releases
+
+**New versions on Mac.** The free Mac app asks GitHub for the latest
+release. GitHub receives your internet address. The check sends no run data.
+You can turn off “Automatically Check for Updates” in the Persistence Harness
+menu. “Check for Updates…” still works on request. If you choose to open the
+guide, your browser visits GitHub. Preview builds do not check for updates.
 
 **Notifications on a phone (off unless you switch them on there).** To wake a
 phone whose page is closed, the program sends an empty message to the push
@@ -257,6 +266,9 @@ responsible for that information.
   "Delete my runs, models and machine too". It tells you what stays and how large
   it is.
 - You can delete runs and checkpoints in the program, and you can delete the folders.
+- Moving a pair to Trash keeps its channel messages so you can restore the
+  pair. After the program permanently removes both members, it deletes their
+  messages from the channel database. Copies in earlier backups may remain.
 - When you delete the last cloud model with a key, the key is deleted from this PC. It
   still works at the provider until you delete it there. The record of what was used
   stays.

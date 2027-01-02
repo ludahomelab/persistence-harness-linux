@@ -1,0 +1,25 @@
+# The screen of the second AI of a pair. A VM has one display, which shows the first AI's desktop. This one is in memory
+# only: it is seen on the page, under Screen, like the other. It has no way to the VM's own screen, keyboard or mouse.
+[Unit]
+Description=Persistence Harness: the second AI's screen
+StopWhenUnneeded=yes
+
+[Service]
+TimeoutStartSec=90
+User=persistence-screen
+ExecStart=/usr/bin/Xvfb :1 -screen 0 1280x800x24 -dpi 96 -nolisten tcp -noreset -s 0 -auth /run/persistence-harness-screen-2/auth
+ExecStartPost=/bin/sh -c 'for n in $(seq 600); do [ -S /tmp/.X11-unix/X1 ] && exit 0; sleep 0.1; done; exit 1'
+Restart=no
+IPAddressDeny=any
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/tmp
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/var/lib/persistence-harness -/run/persistence-harness -/opt/persistence-harness -/run/persistence-harness-screen
+MemoryMax=1G

@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 LINUX = sys.platform == "linux"
@@ -74,7 +75,7 @@ class Backups(Folder):
         here = mock.patch.object(place, "HERE", place.Place(folder=kept))
         here.start()
         self.addCleanup(here.stop)
-        self.page = copies.Copies(SimpleNamespace(folders=dict), self.folder / "branches", (kept,), list)
+        self.page = copies.Copies(SimpleNamespace(folders=dict, pairs=list), self.folder / "branches", (kept,), list)
 
     def test_a_folder_can_be_chosen(self):
         wanted = str(self.folder / "other disk" / "backups")
@@ -177,9 +178,8 @@ class TheModelsServer(Folder):
 
     def setUp(self):
         super().setUp()
-        self.machine, self.life = self.folder / "machine" / "run", self.folder / "runs" / "one"
-        self.machine.mkdir(parents=True)
-        (self.life / "data" / "control").mkdir(parents=True)
+        self.start = self.folder / "machine" / "run" / "start-authorized.json"
+        self.start.parent.mkdir(parents=True)
         self.names = {"models.example.com": ["93.184.216.34"], "other.example.com": ["93.184.216.35"]}
         self.model("https://models.example.com/v1")
         names = mock.patch.object(egress_proxy, "dns_a", lambda name, *_: (self.names[name], 60))
@@ -187,16 +187,16 @@ class TheModelsServer(Folder):
         for one in (names, store):
             one.start()
             self.addCleanup(one.stop)
-        (self.machine / "start-authorized.json").write_text(json.dumps({"life_folder": str(self.life)}))
         self.uplink = SimpleNamespace(own=set(), public=set(), local=None, check_way_out=lambda: None, check_known=lambda: None)
-        self.wall = egress_proxy.relay_wall(self.uplink, self.machine)
+        self.wall = egress_proxy.relay_wall(self.uplink, self.start)
         ways = mock.patch.object(egress_proxy, "source_for", lambda _ip: None)
         ways.start()
         self.addCleanup(ways.stop)
         self.rule = egress_proxy.Rule([], self.uplink, self.wall)
 
     def model(self, url):
-        (self.life / "life.toml").write_text(f'server_url = "{url}"\n')
+        """As each start of the harness writes it (harness/power.py)."""
+        self.start.write_text(json.dumps({"life_folder": "/runs/one", "model_host": urlsplit(url).hostname}))
 
     def refused(self, ask) -> str:
         with self.assertRaises(egress_proxy.Refused) as no:
@@ -206,8 +206,8 @@ class TheModelsServer(Folder):
 
     def test_it_is_shut_by_name_and_address(self):
         self.wall.ready()
-        self.assertIn("its model", self.refused(lambda: self.rule.check_name("Models.example.com.")))
-        self.assertIn("its model", self.refused(lambda: self.rule.check("93.184.216.34", 443)))
+        self.assertIn("own model", self.refused(lambda: self.rule.check_name("Models.example.com.")))
+        self.assertIn("own model", self.refused(lambda: self.rule.check("93.184.216.34", 443)))
         self.rule.check_name("other.example.com")
         self.rule.check("93.184.216.35", 443)
 
@@ -219,10 +219,10 @@ class TheModelsServer(Folder):
         self.rule.check_name("models.example.com")
 
     def test_settings_that_cannot_be_read_shut_everything_and_none_shut_nothing(self):
-        (self.life / "life.toml").write_text("not = settings = at all")
+        self.start.write_text("not = settings = at all")
         self.wall.ready()
         self.refused(lambda: self.rule.check_name("example.org"))
-        (self.machine / "start-authorized.json").unlink()  # (the machine alone, without a run)
+        self.start.unlink()  # (the machine alone, without a run)
         self.wall.ready()
         self.rule.check_name("example.org")
 

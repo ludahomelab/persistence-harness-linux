@@ -1,5 +1,6 @@
 """Start and stop the AI's computer: what vm/start.ps1, vm/stop.ps1 and vm/snapshot.ps1 do on
-Windows, with the same arguments, the same order, the same checks and the same exit codes.
+Windows, with the same arguments, the same order, the same checks and the same exit codes. -Second: all
+of it is about the second computer of a pair (harness/place.py).
 
     python -m linux.machine start -Internet -ShownTimezone <zone> -TunnelUser <account>
                     -RefuseDuringEmergencyStop -Authorized [-ProfileCpus n -ProfileMemoryMB n]
@@ -38,6 +39,11 @@ RECORDS = ("qemu.pid", "proxy.pid", "supervisor.pid")
 
 def say(words: str) -> None:
     print(words, flush=True)
+
+
+def vm_name(vm) -> str:
+    """Nothing in the AI's computer says that it is the second one, and no name here does."""
+    return (place.second() if vm.second else place.HERE).machine_name
 
 
 class Exit(Exception):
@@ -112,7 +118,7 @@ def start(vm, given) -> int:
     cpus = given.ProfileCpus or min(CPUS, os.cpu_count() or 1)
     memory = given.ProfileMemoryMB or MEMORY_MB
     machine = [
-        "-I", str(paths.CODE / "linux" / "guest.py"), "-name", place.HERE.machine_name, "-nodefaults",
+        "-I", str(paths.CODE / "linux" / "guest.py"), "-name", vm_name(vm), "-nodefaults",
         "-smp", str(cpus), "-m", str(memory),
         "-drive", f"file={run_disks.slot(vm.root)},format=qcow2,discard=unmap",
         "-netdev", f"hostfwd=tcp:127.0.0.1:{vm.ssh_port}-:22",
@@ -131,8 +137,9 @@ def start(vm, given) -> int:
         ok, why = stopcount.authorized(run, resources=asked)
         if not ok or vm.mark.exists():
             raise Exit(1, f"start authorization failed ({why}), so nothing was started")
-    ask.ask("machine", 60, to="stop")
-    ask.ask("machine", 60, to="start")
+    number = paths.computer_of(vm.root).number
+    ask.ask("machine", 60, to="stop", computer=number)
+    ask.ask("machine", 60, to="start", computer=number)
     say("started under supervise.py; waiting for ssh...")
     _wait_for_ssh(vm, given, began)
     _say_of_the_internet(vm, given)
@@ -309,7 +316,7 @@ class Stop:
             named = ", ".join(f"{role} {pid}" for role, pid, _, _ in left or [])
             raise Exit(1, f"Machine shutdown unconfirmed. Records and any emergency stop mark are kept. {named}")
         with contextlib.suppress(OSError):
-            ask.ask("machine", 60, to="stop")
+            ask.ask("machine", 60, to="stop", computer=paths.computer_of(self.vm.root).number)
         for name in (*SOCKETS, *RECORDS):
             self.taken_over()
             (self.vm.run / name).unlink(missing_ok=True)
@@ -354,7 +361,7 @@ def _arguments(argv: list[str]):
     parser = argparse.ArgumentParser(prog="python -m linux.machine", allow_abbrev=False)
     parser.add_argument("do", choices=["start", "stop", "snapshot"])
     for name in ("Internet", "RefuseDuringEmergencyStop", "Authorized", "ResumedFirst", "GentleOnly",
-                 "List", "Delete", "Exact"):  # fmt: skip
+                 "List", "Delete", "Exact", "Second"):  # fmt: skip
         parser.add_argument(f"-{name}", action="store_true")
     for name in ("ShownTimezone", "TunnelUser", "ForStart", "ForLife", "ForWindow", "MachineCount", "Name"):
         parser.add_argument(f"-{name}", default="")
@@ -369,10 +376,11 @@ def _arguments(argv: list[str]):
 
 def main(argv: list[str] | None = None) -> int:
     given = _arguments(sys.argv[1:] if argv is None else argv)
-    if place.HERE.machine is None:
-        say(f"It is not known where the machine is: {place.HERE.problem or 'none is set up'}.")
+    here = place.second() if given.Second else place.HERE
+    if here.machine is None:
+        say(f"It is not known where the machine is: {here.problem or 'none is set up'}.")
         return 1
-    vm = power.VmPaths.at(place.HERE.machine)
+    vm = power.VmPaths.at(here.machine)
     try:
         match given.do:
             case "start":

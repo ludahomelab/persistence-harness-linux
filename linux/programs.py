@@ -29,6 +29,13 @@ def fresh(source: Path, target: Path) -> None:
     os.replace(part, target)
 
 
+def into(machine: Path, python: Path) -> None:
+    for folder, name in COPIES:
+        (machine / folder).mkdir(parents=True, exist_ok=True)
+        fresh(python, machine / folder / name)
+    fresh(CERTIFICATES, machine / "egress-python" / "cacert.pem")
+
+
 def main() -> int:
     python = Path(os.path.realpath("/usr/bin/python3"))
     account = pwd.getpwnam(paths.HARNESS)
@@ -37,10 +44,9 @@ def main() -> int:
     os.setgid(account.pw_gid)
     os.setuid(account.pw_uid)
     os.umask(0o077)
-    for folder, name in COPIES:
-        (paths.MACHINE / folder).mkdir(parents=True, exist_ok=True)
-        fresh(python, paths.MACHINE / folder / name)
-    fresh(CERTIFICATES, paths.MACHINE / "egress-python" / "cacert.pem")
+    for machine in (paths.FIRST.machine, paths.SECOND.machine):
+        if machine == paths.FIRST.machine or machine.is_dir():
+            into(machine, python)
     return 0
 
 

@@ -76,6 +76,7 @@ def allowed(product: dict) -> dict:
     return product | {
         "chatgpt_plan": False,
         "claude_code": False,
+        "address": releases.REPOSITORY,
         "update_address": releases.NEWEST,
         "shown": releases.shown(product.get("version", "?"), CODE),
     }

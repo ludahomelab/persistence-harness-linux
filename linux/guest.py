@@ -54,7 +54,8 @@ class Failed(Exception):
 class Root:
     """The connection to rootd.py: questions one at a time, and word when the computer has ended."""
 
-    def __init__(self, ended):
+    def __init__(self, ended, computer: int = 1):
+        self._computer = computer
         self._sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self._sock.connect(str(paths.ROOT_SOCKET))
         self._turn, self._answers, self._ended = threading.Lock(), [], ended
@@ -80,7 +81,7 @@ class Root:
     def ask(self, do: str, seconds: float = 30, **more) -> dict:
         with self._turn:
             self._answers.clear()
-            self._sock.sendall(json.dumps({"do": do, **more}).encode() + b"\n")
+            self._sock.sendall(json.dumps({"do": do, "computer": self._computer, **more}).encode() + b"\n")
             with self._news:
                 self._news.wait_for(lambda: self._answers or self._closed, seconds)
                 if not self._answers:
@@ -95,7 +96,7 @@ class Storage:
     """The disk file, opened by QEMU's own program for disks: it keeps the snapshots inside."""
 
     def __init__(self, disk: Path, run: Path):
-        self.nbd, self._control = paths.NBD_SOCKET, run / "storage.sock"
+        self.nbd, self._control = run / paths.NBD_SOCKET.name, run / "storage.sock"
         for path in (self.nbd, self._control):
             path.unlink(missing_ok=True)
         self._turn = threading.Lock()
@@ -144,9 +145,10 @@ class Storage:
 
 
 class Screen:
-    """One connection to the VM's screen, made again when it is lost."""
+    """One connection to the computer's screen, made again when it is lost."""
 
-    def __init__(self):
+    def __init__(self, mine: paths.Computer):
+        self._mine = mine
         self._turn, self._display, self._at = threading.Lock(), None, None
 
     def _use(self, act):
@@ -154,7 +156,7 @@ class Screen:
             for again in (True, False):
                 try:
                     if self._display is None:
-                        self._display = x11.Display(str(paths.X_SOCKET), paths.COOKIE.read_bytes())
+                        self._display = x11.Display(str(self._mine.x_socket), self._mine.cookie.read_bytes())
                     return act(self._display)
                 except (OSError, ValueError, LookupError) as error:
                     if self._display is not None:
@@ -208,7 +210,8 @@ class Screen:
 class Door:
     """127.0.0.1:<port> here, to the sshd in the box, as QEMU's one forward does."""
 
-    def __init__(self, port: int):
+    def __init__(self, port: int, door: Path):
+        self._door = door
         self._listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
@@ -230,10 +233,9 @@ class Door:
             else:
                 conn.close()
 
-    @staticmethod
-    def _inside() -> socket.socket:
+    def _inside(self) -> socket.socket:
         """The AI's side makes this socket file, so it is only used if it is one and no link."""
-        fd = os.open(paths.DOOR / SSH_SOCKET, os.O_PATH | os.O_NOFOLLOW)
+        fd = os.open(self._door / SSH_SOCKET, os.O_PATH | os.O_NOFOLLOW)
         try:
             if not stat.S_ISSOCK(os.fstat(fd).st_mode):
                 raise OSError("no socket")
@@ -278,9 +280,10 @@ class Computer:
         self.done, self.reason = threading.Event(), "guest-shutdown"
         self._listeners, self._guard = [], threading.Lock()
         self._asked_to_quit = False
-        self.screen = Screen()
-        self.root = Root(self._ended)
-        self.door = Door(given.port)
+        mine = paths.computer_of(given.disk.parents[1])
+        self.screen = Screen(mine)
+        self.root = Root(self._ended, mine.number)
+        self.door = Door(given.port, mine.door)
         self.storage = Storage(given.disk, given.disk.parents[1] / "run")
 
     def start(self) -> None:

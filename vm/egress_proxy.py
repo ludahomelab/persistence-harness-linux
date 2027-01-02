@@ -18,6 +18,8 @@ public unicast IPv4 addresses, through the PC's main network adapter. It refuses
     what closes it);
   - the relays through which the harness speaks with AIs in other harnesses, by name and by
     address (relay_wall.py); everything, while it is not known which they are;
+  - the server of the run's own model, by name and by address, when it is on the internet
+    (relay_wall.py too);
   - every IPv6 address, port 25, and any destination whose route would leave
     through another adapter (such as a VPN's route to it);
   - everything, while the way out to the internet leaves through any adapter but the main
@@ -239,6 +241,7 @@ def failure_words(e: BaseException) -> str:
 
 
 SWITCH_FILE = "internet.json"
+START_FILE = Path("run") / "start-authorized.json"
 
 SWITCH_ANSWER = "internet-state.json"
 SWITCH_BYTES = 4096
@@ -328,6 +331,12 @@ def confirmed(writer: asyncio.StreamWriter) -> Optional[int]:
     is not among them, nor what is under way. None: the connection is over, or cannot be asked."""
     if LINUX:
         return linuxproc.confirmed(writer.get_extra_info("socket"))
+    if sys.platform == "darwin":
+        try:
+            sock = writer.get_extra_info("socket")
+            return 0 if sock.getsockopt(socket.SOL_SOCKET, 0x1024) else sys.maxsize
+        except OSError:
+            return None
     info, got = ctypes.create_string_buffer(88), ctypes.c_ulong(0)
     failed = ctypes.windll.ws2_32.WSAIoctl(
         ctypes.c_size_t(writer.get_extra_info("socket").fileno() & (2**64 - 1)),
@@ -1337,7 +1346,7 @@ class Rule:
         if self.relays.problem:
             raise Refused(self.relays.problem, shown=NO_CONNECTION, category="for now")
         if self.relays.is_name(host):
-            raise Refused(f"{host} is the relay of the harness's own connection to another AI, or its model's server",
+            raise Refused(f"{host} is {self.relays.whose(host)}",
                           shown=f"not allowed: {host} cannot be reached from here")
 
     def check(self, ip_text: str, port: int) -> str:
@@ -1354,7 +1363,7 @@ class Rule:
             raise Refused(f"{ip} is an address of this PC itself",
                           shown=f"not allowed: {ip} cannot be reached from here")
         if self.relays is not None and self.relays.is_address(str(ip)):
-            raise Refused(f"{ip} is the relay of the harness's own connection to another AI, or its model's server",
+            raise Refused(f"{ip} is {self.relays.whose(str(ip))}",
                           shown=f"not allowed: {ip} cannot be reached from here")
         self.uplink.check_way_out()
         self.uplink.check_known()
@@ -2110,6 +2119,8 @@ async def keep_tunnel(args, local_port: int, log: Log, job: int) -> None:
     winproc = _processes()
     wait = 2
     while True:
+        if sys.platform == "darwin" and os.getppid() == 1:
+            raise RuntimeError("The proxy supervisor is gone.")
         started = time.monotonic()
         proc = await asyncio.create_subprocess_exec(*tunnel_command(args, local_port),
                                                     stdin=subprocess.DEVNULL,
@@ -2156,13 +2167,14 @@ async def keep_uplink(uplink: Uplink, log: Log, relays=None) -> None:
             await asyncio.to_thread(relays.ready, True)
 
 
-def relay_wall(uplink: Uplink, run: Optional[Path] = None):
-    """The relays of the harness (relay_wall.py) and the server of its model, looked up as the names of
-    this machine are. `run`: the machine's folder with the record of its last start."""
+def relay_wall(uplink: Uplink, start: Path | None = None):
+    """The relays of the harness and the server of the run's model (relay_wall.py), looked up as the
+    names of this machine are. `start`: the record of the machine's start, which names that server."""
     from relay_wall import RelayWall, store
 
     def lookup(name: str) -> list[str]:
         """What each of them says: a name with many addresses has others for each that asks."""
+        uplink.check_way_out()
         found: list[str] = []
         for server in PUBLIC_DNS:
             try:
@@ -2173,7 +2185,7 @@ def relay_wall(uplink: Uplink, run: Optional[Path] = None):
                 continue
         return found
 
-    return RelayWall(store(), lookup, run=run)
+    return RelayWall(store(), lookup, start=start)
 
 
 async def end_with(qemu, log: Log, proxy: Optional["Proxy"] = None) -> None:
@@ -2189,6 +2201,8 @@ async def end_with(qemu, log: Log, proxy: Optional["Proxy"] = None) -> None:
 
 async def serve(args) -> None:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+    if sys.platform == "darwin":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "macos"))
     winproc = _processes()
     qemu = winproc.open_process(args.qemu_pid)
     log = Log(args.log_dir)
@@ -2201,6 +2215,9 @@ async def serve(args) -> None:
 
     import tempfile
     tempfile.tempdir = str(args.log_dir)
+    if sys.platform == "darwin":
+        global adapter_facts, interface_for
+        adapter_facts, interface_for = winproc.adapter_facts, winproc.interface_for
     uplink = Uplink(args.cafile, on_change=log.note)
     try:
         uplink.refresh()
@@ -2218,7 +2235,7 @@ async def serve(args) -> None:
     limiter = Limiter(args.caps, record=log.write_carried, zone=args.shown_timezone)
     limiter.zone_file = args.zone_file
     counted = limiter.replay(log.carried(DAY))
-    relays = relay_wall(uplink, args.zone_file.parent if args.zone_file else None)
+    relays = relay_wall(uplink, args.log_dir.parent.parent / START_FILE)
     proxy = Proxy(Rule(args.block, uplink, relays), uplink, log, limiter, switch=switch)
     server = await asyncio.start_server(proxy.handle, "127.0.0.1", args.port, limit=MAX_HEAD)
     port = server.sockets[0].getsockname()[1]
@@ -2358,7 +2375,10 @@ def _processes():
     """The helpers for this system, from beside this file."""
     if LINUX:
         return linuxproc
-    import winproc
+    if sys.platform == "darwin":
+        import macproc as winproc
+    else:
+        import winproc
 
     return winproc
 
@@ -2367,6 +2387,8 @@ def windows_ssh() -> str:
     """Windows' own ssh, wherever Windows is, as harness/config.py and config.ps1 write it."""
     if LINUX:
         return linuxproc.SSH
+    if sys.platform == "darwin":
+        return "/usr/bin/ssh"
     usual = r"C:\Windows\System32"
     found = ctypes.create_unicode_buffer(32768)
     size = ctypes.windll.kernel32.GetSystemDirectoryW(found, len(found))

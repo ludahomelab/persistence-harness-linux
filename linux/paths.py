@@ -1,6 +1,7 @@
 """Where everything of the Linux version is. Only constants, so that the small program that runs as
 root (rootd.py), the services and the installer can never mean different places."""
 
+from dataclasses import dataclass
 from pathlib import Path
 
 CODE = Path("/opt/persistence-harness")          # the program: root's, nobody else may change it
@@ -44,3 +45,44 @@ UPDATE_SOCKET_UNIT = "ph-update.socket"
 RECOVER_UNIT = "ph-update-recover.service"
 
 SCREEN_SIZE = (1280, 800)
+
+
+@dataclass(frozen=True)
+class Computer:
+    """One computer for an AI. The second one is for the other AI of a pair (linux/computers.py). It shares nothing with
+    the first: a folder, a screen, a disk device, a box with accounts of its own, and its own services."""
+
+    number: int
+    machine: Path
+    cookie: Path
+    door: Path
+    box: Path
+    screen: Path
+    x_socket: Path
+    device: Path
+    first_id: int
+    box_unit: str
+    screen_unit: str
+    machine_unit: str
+
+    @property
+    def root(self) -> Path:
+        return self.box / "root"
+
+    @property
+    def nbd_socket(self) -> Path:
+        return self.machine / "run" / "nbd.sock"
+
+
+FIRST = Computer(1, MACHINE, COOKIE, DOOR, BOX, SCREEN, X_SOCKET, NBD_DEVICE, FIRST_ID, BOX_UNIT, SCREEN_UNIT, MACHINE_UNIT)
+SECOND = Computer(
+    2, HOME / "machine-2", RUN / "screen-cookie-2", RUN / "door-2", Path("/run/persistence-harness-box-2"),
+    Path("/run/persistence-harness-screen-2"), Path("/tmp/.X11-unix/X1"), Path("/dev/nbd2"), FIRST_ID + IDS,
+    "ph-box-2.service", "ph-screen-2.service", "ph-machine-2.service",
+)  # fmt: skip
+COMPUTERS = (FIRST, SECOND)
+
+
+def computer_of(machine: Path) -> Computer:
+    """The one whose folder this is."""
+    return SECOND if Path(machine) == SECOND.machine else FIRST

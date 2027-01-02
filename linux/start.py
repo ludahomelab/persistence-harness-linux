@@ -12,7 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from harness import place, startwindow
+from harness import place, power, startwindow
 
 from . import again, paths
 
@@ -34,6 +34,18 @@ def _count(path: Path) -> str:
         return ""
 
 
+def _of_the_second(here: place.Place) -> dict:
+    """The same of the second computer, for a run that has it (harness/power.py, SECOND_READ)."""
+    second = place.second(here)
+    if second.machine is None:
+        return {}
+    run = second.machine / "run"
+    said = {power.SECOND_READ[0]: str(second.machine), power.SECOND_READ[1]: _count(run / "stop-generation") or "unreadable"}
+    if (run / "window-generation").exists():
+        said[power.SECOND_WINDOW_READ] = _count(run / "window-generation") or "unreadable"
+    return said
+
+
 def counts(life: Path) -> str | None:
     """The whole token of the stops until now, or None with the reason said."""
     own, here = _count(life / "data" / "control" / "stop-generation"), place.HERE
@@ -46,6 +58,7 @@ def counts(life: Path) -> str | None:
         run = here.machine / "run"
         if (run / "window-generation").exists():
             env["HARNESS_WINDOW_COUNT_READ"] = _count(run / "window-generation") or "unreadable"
+        env |= _of_the_second(here)
         ask += ["--machine-folder-read", str(here.machine),
                 "--machine-count-read", _count(run / "stop-generation")]  # fmt: skip
     done = subprocess.run(ask, cwd=HERE, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
@@ -81,6 +94,8 @@ def main(argv: list[str] | None = None) -> int:
     if subprocess.call([sys.executable, "-m", "harness.startguard", "--life", str(given.life)], cwd=HERE):
         return 1
     machine = str(place.HERE.machine or "")
+    if (second := place.second()).machine is not None:
+        os.environ[power.SECOND_READ[0]] = str(second.machine)
     with again.at_work(given.life, began):
         return startwindow.main(["--life", str(given.life), "run", "--began-generation", began,
                                  "--machine-folder-read", machine])  # fmt: skip

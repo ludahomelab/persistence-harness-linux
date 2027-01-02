@@ -32,7 +32,7 @@ class Words(unittest.TestCase):
 
         pages = [*(ROOT / "ui" / "static").glob("*"), *(ROOT / "app" / "static").glob("*")]
         there = [f.read_text("utf-8") for f in pages if f.suffix in (".js", ".html")]
-        there += [*entry.NOT_LET_IN, *entry.USE_THE_WINDOW, away.NOT_ASKED, devices.WRONG]
+        there += [*entry.OTHER_ACCOUNT, *entry.USE_THE_WINDOW, away.NOT_ASKED, devices.WRONG]
         with mock.patch.dict(sys.modules, {"nacl.public": None}):
             there.append(peer_crypt.missing())
         for old, _ in words.SENTENCES:

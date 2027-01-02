@@ -330,8 +330,9 @@ function engine(s, way) {
   const options = (s.options || []).map((o) => choice("engine", o.id, s.taken, named(o), o.note, [o.id === s.proposed ? el("span", { class: "tag", text: "Picked for your PC" }) : null, exact(o)], false,
     (v) => take("engine", { part: v }, true)));
   return el("div", { role: "radiogroup", "aria-label": "Engine" },
-    choice("way", "ours", way, "Set one up for me", "Strata or llama.cpp, downloaded and set for your PC.", null, false, to),
-    way === "ours" ? el("div", { role: "radiogroup", "aria-label": "For your graphics card", class: "inner" }, options, s.why ? say(s.why, "note") : null) : null,
+    s.keep ? choice("way", "ours", way, "Keep my current models", "Leave the model list unchanged.", null, false, to)
+      : choice("way", "ours", way, "Set one up for me", "Strata or llama.cpp, downloaded and set for your PC.", null, false, to),
+    way === "ours" && !s.keep ? el("div", { role: "radiogroup", "aria-label": "For your graphics card", class: "inner" }, options, s.why ? say(s.why, "note") : null) : null,
     choice("way", "program", way, "Start my own engine program", "An engine on this PC. It is started and ended together with your run.", null, false, to),
     way === "program" ? ownProgram(s) : null,
     choice("way", "own", way, "It already runs", "A server on this PC, on another PC or online. The harness only talks to it, and never starts or ends it.", null, false, to),
@@ -372,10 +373,10 @@ function model() {
     [changer("have", "mine", "Use my own model"), changer("model-change", "model")], [mine, others, eyes, S.open === "mine" || S.open === "model" ? fault("model") : null, problems("model")]);
 }
 function drive() {
-  const s = step("places"), taken = s.values?.folder || s.proposed || "", opened = S.open === "places";
+  const s = step("places"), taken = s.values?.folder || s.proposed || "", opened = S.open === "places", there = /^[A-Za-z]:/.test(taken);
   const use = () => take("places", { folder: String(value("places", "folder", taken)).trim() });
-  return row("places", "Drive", "Where the large files go: the model and the AI's own computer.", [el("span", { text: `${taken.slice(0, 2)} ${known(s.free_gb) ? `(${gb(Math.floor(s.free_gb))} free)` : ""}` }),
-    el("span", { class: "note", text: `${s.need_gb ? `Needs ${gb(s.need_gb)}. ` : ""}In ${taken}` })], changer("places-change", "places"),
+  return row("places", "Drive", "Where the large files go: the model and the AI's own computer.", [el("span", { text: there ? `${taken.slice(0, 2)} ${known(s.free_gb) ? `(${gb(Math.floor(s.free_gb))} free)` : ""}` : "No drive chosen" }),
+    el("span", { class: "note", text: `${s.need_gb ? `Needs ${gb(s.need_gb)}. ` : ""}${there ? `In ${taken}` : ""}` })], changer("places-change", "places"),
     [opened ? el("div", { "data-enter": "places-use" }, field("places-folder", "Folder", input("places", "folder", taken), "A drive inside your PC, not a USB stick or a network drive. Only plain English letters."),
       el("div", { class: "inline" }, pick("places", "folder", "folder", use), button("places-use", "Use this folder", use, "primary")), fault("places")) : null, problems("places")]);
 }
@@ -469,6 +470,11 @@ async function begin() {
 }
 function choices() {
   const { adding, review, lacks = [], known: chosen } = S.state, blocked = step("welcome").blocked;
+  if (adding && step("model").none && !lacks.length && !S.state.missing?.length &&
+      !review.problems.length && !review.items.some((item) => item.id === "vc-runtime") &&
+      !S.state.opening_error && !step("machine").values.wanted) {
+    return { parts: [title("Repair"), say("Nothing is missing."), computer(), advanced(), fault("main")], buttons: [leave()] };
+  }
   if (adding) return { parts: [title("Repair"), say("Your runs wait meanwhile. They keep what they have."),
     S.state.opening_error ? el("div", { class: "fault", role: "alert" }, say(S.state.opening_error), say("Press Back to your runs to try again.")) : null,
     lacks.length ? [say("This is missing:"), list(lacks)] : chosen ? say("Nothing is missing.") : null, missing(),
