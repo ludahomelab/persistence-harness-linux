@@ -225,7 +225,7 @@ def run() -> int:
     check("the model server is gone, and the run waits for it", alive, state)
     back = until(lambda: answers("back-5"), 150)
     check("the model server is back, and the run goes on by itself", back, back and back["last"][:200])
-    check("a message from the page reaches the model", any("post: 1 not read" in json.dumps(row) for row in log()),
+    check("a message from the page reaches the model", any("post: 1 unread" in json.dumps(row) for row in log()),
           [row["last"][:80] for row in log()])  # fmt: skip
 
     # ---- the emergency stop --------------------------------------------------------------------------
@@ -246,7 +246,7 @@ def run() -> int:
 
     # ---- what else the page has ------------------------------------------------------------------------
     for path in ("/api/training", "/api/training/lessons", "/api/diagnostics", "/api/machine", "/api/remote", "/api/devices", "/api/notices"):
-        status, said = page.get(path)
+        status, said = (page.plain if path == "/api/diagnostics" else page.get)(path)
         check(f"the page's {path}", status == 200, json.dumps(said)[:160])
     print(host("persistence-harness status"))
     second = host("runuser -u persistence -- /usr/bin/python3 -I /opt/persistence-harness/linux/emergency.py")

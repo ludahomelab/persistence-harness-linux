@@ -405,7 +405,8 @@ class RemoteHandler(Handler):
                 return self._words(HTTPStatus.FORBIDDEN, *ELSEWHERE)
             if why == OTHER_LOGIN and self._only_login and link == ("GET", "/", "navigate"):
                 policy = {"Content-Security-Policy": CLOSED_CSP}
-                return self._answer(HTTPStatus.FORBIDDEN, OTHER_ACCOUNT_PAGE.encode(), HTML, policy)
+                page = vm_words.of_the_page(OTHER_ACCOUNT_PAGE) if vm_words else OTHER_ACCOUNT_PAGE
+                return self._answer(HTTPStatus.FORBIDDEN, page.encode(), HTML, policy)
             if why != THIS_PC:
                 return self._answer(HTTPStatus.FORBIDDEN, b"", "text/plain")
             mark = {remote.MARK_HEADER: self.server.entry.mark}
