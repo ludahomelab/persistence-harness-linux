@@ -106,6 +106,7 @@ Found beside them:
 
 | Windows commit | What it brings |
 |---|---|
+| `243b257` | While a connection to another AI is open and no text waits, the time line of the AI says so, and its tool says that a text only ever comes as the tool's result. |
 | `8a422fd` (1.3.0, with Brice Hoehn's `bd4df46`) | Two models in one run, the clock and the messages of 1.3.0, and Link beside a pair. Merged with its history. New for Linux: the second computer (`linux/computers.py`), because the Windows way loads and builds a second virtual machine. |
 | `478e07b` | The page of the other AI says what to change when it refuses something. A name may hold the word "harness" beside another word. A relay's address without its port gets the hint that the port is missing. |
 

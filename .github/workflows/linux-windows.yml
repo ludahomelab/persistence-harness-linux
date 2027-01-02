@@ -29,9 +29,9 @@ jobs:
       matrix:
         # Both as they are now, and each of them with an older one on the other side: an owner updates one harness, not both.
         include:
-          - { name: meet, windows: 8a422fda7893ee4b04e5190b7d76c0625f96c207, linux: HEAD }
+          - { name: meet, windows: 243b257c16a49e4eda9062517b9a9fad4325f125, linux: HEAD }
           - { name: meet an older Windows version, windows: 8384ff3ae5790f3a8282120848219e42fe8fa1ff, linux: HEAD }
-          - { name: an older Linux version, windows: 8a422fda7893ee4b04e5190b7d76c0625f96c207, linux: linux-1.2.1-1 }
+          - { name: an older Linux version, windows: 243b257c16a49e4eda9062517b9a9fad4325f125, linux: linux-1.2.1-1 }
     name: ${{ matrix.name }}
     env:
       WINDOWS: ${{ matrix.windows }}
