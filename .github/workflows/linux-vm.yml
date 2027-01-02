@@ -5,6 +5,10 @@ name: Linux VM
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: One of the jobs alone (vm, restart, update, pair, link). Nothing means all of them.
+        default: ''
   workflow_call:  # (by release.yml, for a commit that is to be a release)
   push:
     branches: [main]
@@ -14,11 +18,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: linux-vm-${{ github.workflow }}-${{ github.ref }}
+  group: linux-vm-${{ github.workflow }}-${{ github.ref }}-${{ inputs.only }}
   cancel-in-progress: true
 
 jobs:
   vm:
+    if: ${{ !inputs.only || inputs.only == 'vm' }}
     strategy:
       fail-fast: false
       matrix:
@@ -143,6 +148,7 @@ jobs:
   # Two models in one run, each with a computer of its own (linux/computers.py, tests/linux_vm/pair.py). 12 GB for the VM,
   # as the guide says for a pair.
   pair:
+    if: ${{ !inputs.only || inputs.only == 'pair' }}
     name: pair
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -223,6 +229,7 @@ jobs:
   # The system numbers its disks anew at each start. Here the disks change places between two starts, and runs of the
   # versions from before have to open all the same (tests/linux_vm/restart.py).
   restart:
+    if: ${{ !inputs.only || inputs.only == 'restart' }}
     name: restart (${{ matrix.old }}, ${{ matrix.disk }})
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -345,6 +352,7 @@ jobs:
           tail -40 /tmp/github.log || true
           python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager -u ph-app -u ph-root -u ph-update | tail -80 | cut -c1-300' || true
   link:
+    if: ${{ !inputs.only || inputs.only == 'link' }}
     name: link
     runs-on: ubuntu-latest
     timeout-minutes: 100
@@ -452,6 +460,7 @@ jobs:
   # The version from before (OLD, installed from a clone as the guide says), then this one by the three lines of the guide,
   # and then new ones by a click on the page: made-up releases from a made-up GitHub beside the VM (tests/linux_vm/github.py).
   update:
+    if: ${{ !inputs.only || inputs.only == 'update' }}
     name: update
     runs-on: ubuntu-latest
     timeout-minutes: 150
