@@ -620,7 +620,10 @@ no_first_start() {
     case $(its_address) in
         none) fail "The VM got no address. Is there DHCP on $BRIDGE${VLAN:+ with VLAN $VLAN}?" ;;
         '') fail "Debian did not get through its first start. Its last words are above. Is there DHCP on $BRIDGE${VLAN:+ with VLAN $VLAN}?" ;;
-        *) fail "The VM got the address $(its_address), but could not load a program from Debian. May that network reach the internet?" ;;
+        *)
+            ! grep -q 'Fetched [0-9]' "$WORK/console" || fail "Debian did not get through its first start. Its last words are above. Run the same line once more."
+            fail "The VM got the address $(its_address), but could not load a program from Debian. May that network reach the internet?"
+            ;;
     esac
 }
 
