@@ -247,9 +247,8 @@ def talk() -> None:
     check("the other side knows that it arrived", arrives(mark, there=False), json.dumps(other("state"))[:500])
     none = "other AI: no text waiting for link_read"
     if host(f"grep -c '{none}' /opt/persistence-harness/harness/wake.py") not in ("", "0"):  # (from 1.3.0 on)
-        before = len(log())
-        decide()
-        told = until(lambda: next((row for row in log()[before:] if "[now]" in row["last"]), None), 120)
+        decide()  # (the server's log begins again with it)
+        told = until(lambda: next((row for row in log() if "[now]" in row["last"]), None), 120)
         check("while no text waits, the time line says so", told and none in told["last"], told and told["last"])
 
 
