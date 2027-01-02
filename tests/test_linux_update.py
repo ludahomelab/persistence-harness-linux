@@ -598,6 +598,13 @@ class Page(Folders):
             stop.assert_not_called()
         self.assertIn("Second run was started", self.updates._fault)
 
+    def test_what_has_to_be_known_before_the_click_stands_beside_the_button(self):
+        says = updates_here.Updates._before_the_click
+        self.assertEqual(says("- New.\n- IMPORTANT: a run cannot go back.\n- More."), "A run cannot go back.")
+        self.assertEqual((says(""), says("- New. IMPORTANT: no line of its own.")), ("", ""))
+        now = json.loads((ROOT / "linux" / "release.json").read_text("utf-8"))
+        self.assertEqual(says(now["notes"]) != "", "IMPORTANT" in now["notes"])
+
     def test_the_new_version_says_that_it_is_there(self):
         transaction.outcome(True, "1.2.1-1", "Your runs and settings are as they were.")
         now = self.updates.look()

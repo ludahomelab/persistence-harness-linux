@@ -134,7 +134,14 @@ class Updates:
                 return shown | said | {"state": "failed"}
         if offer is None or (self._kept.get("later") == offer.version and time.time() - self._kept.get("later_at", 0) < DAY):
             return None
-        return shown | {"state": "offer", "words": ""}
+        return shown | {"state": "offer", "words": self._before_the_click(shown["notes"])}
+
+    @staticmethod
+    def _before_the_click(notes: str) -> str:
+        """What has to be known before the click stands beside the button, and not only behind "What is new"."""
+        start = "- IMPORTANT: "
+        said = [line.removeprefix(start).strip() for line in notes.splitlines() if line.startswith(start)]
+        return " ".join(f"{one[:1].upper()}{one[1:]}" for one in said)
 
     def look(self) -> dict | None:
         now = self._now()

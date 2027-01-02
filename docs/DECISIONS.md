@@ -175,6 +175,8 @@ Version 1.3.0 can put two models into one run, which write to each other. On Win
   does not take a newer version away. `sudo ./install.sh --older` does it on purpose.
 - **Debian's updates stay yours.** An update of the harness installs a Debian package only if one is missing.
 
+- **What has to be known before the click stands beside the button.** A line of the notes that begins with "IMPORTANT:" is shown openly, the others
+  behind "What is new". Pages older than 1.3.0 show all of it there only, so such a line comes first.
 - **While a release is tested, the branch `being-released` stays on its commit.** GitHub's own programs may make a release of a commit with other
   workflow files than `main` only if a branch or a tag points to it. Without that, a push to `main` in the meantime stopped `1.2.1-2` at the last step.
 
