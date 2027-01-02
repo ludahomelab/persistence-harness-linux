@@ -12,8 +12,10 @@ User=persistence-screen
 PAMName=login
 SupplementaryGroups=video input tty
 TTYPath=/dev/tty7
-TTYReset=yes
-TTYVHangup=yes
+# (No reset and no hangup of the console by systemd: it does both for the line after the start below, too. Once in some hundred starts that
+# came in the first moment of the X server, which then ended by the hangup before it had begun.)
+TTYReset=no
+TTYVHangup=no
 TTYVTDisallocate=yes
 StandardInput=tty-fail
 StandardOutput=journal
@@ -24,8 +26,10 @@ Environment=XDG_SEAT=seat0 XDG_VTNR=7 XDG_SESSION_TYPE=x11 XDG_SESSION_CLASS=gre
 ExecStart=/usr/lib/xorg/Xorg :0 vt7 -keeptty -novtswitch -nolisten tcp -noreset \
     -auth /run/persistence-harness-screen/auth -config /etc/persistence-harness/xorg.conf \
     -logfile /var/lib/persistence-screen/xorg.log
-# (a minute: right after a power cut the disk is busy with everything at once, and ten seconds were not always enough)
-ExecStartPost=/bin/sh -c 'for n in $(seq 600); do [ -S /tmp/.X11-unix/X0 ] && exit 0; sleep 0.1; done; exit 1'
+# (25 seconds: right after a power cut the disk is busy with everything at once, and ten were not always enough. One that does not
+# come up at all is started once more by linux/rootd.py.)
+TimeoutStopSec=10
+ExecStartPost=/bin/sh -c 'for n in $(seq 250); do [ -S /tmp/.X11-unix/X0 ] && exit 0; sleep 0.1; done; exit 1'
 Restart=no
 IPAddressDeny=any
 NoNewPrivileges=yes

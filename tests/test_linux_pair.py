@@ -183,6 +183,22 @@ class Root(unittest.TestCase):
         with self.assertRaisesRegex(rootd.Refused, "The other AI's computer may use"):
             self.boxes[1].on(None, 1, 1600)
 
+    def test_a_screen_that_does_not_come_up_is_started_once_more(self):
+        for fails, state, tries, good in ((0, "active", 1, True), (1, "failed", 2, True), (2, "failed", 3, True), (3, "failed", 3, False), (1, "active", 1, False)):
+            left, asked = [fails], []
+
+            def run(*argv, **_more):
+                asked.append(argv[1])
+                if argv[1] == "start" and left[0]:
+                    left[0] -= 1
+                    raise rootd.Refused("dependency")
+
+            with (mock.patch.object(rootd, "run", run), mock.patch.object(rootd, "show", return_value={"ActiveState": state}),
+                  mock.patch.object(rootd, "stop_unit") as stopped, mock.patch.object(rootd, "say"),
+                  contextlib.nullcontext() if good else self.assertRaises(rootd.Refused)):  # fmt: skip
+                self.boxes[2]._start()
+            self.assertEqual((asked.count("start"), stopped.call_count), (tries, tries - 1), (fails, state))
+
     def test_only_its_own_line_lets_go(self):
         lines = object(), object()
         ended = []

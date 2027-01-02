@@ -46,6 +46,7 @@ LINE = 4096
 LOOK = 0.25
 FIFREEZE, FITHAW = 0xC0045877, 0xC0045878
 HOLD_MOST = 60
+SCREEN_TRIES = 3
 SMALLEST_MB = 1024
 
 
@@ -162,7 +163,7 @@ class Box:
                     # the program that takes too much)
                     f"MemoryMax={memory_mb}M",
                     "MemorySwapMax=0", f"CPUQuota={cpus * 100}%")
-                run("systemctl", "start", self.mine.box_unit, seconds=150)  # (the screen has 60 seconds, then the box has 60)
+                self._start()
                 said = show(self.mine.box_unit, "ControlGroup")["ControlGroup"]
                 if not re.fullmatch(r"(/[A-Za-z0-9@._-]+)+", said):
                     raise Refused("the box's group of processes is not known")
@@ -176,6 +177,20 @@ class Box:
             threading.Thread(target=self._watch, args=(lease,), daemon=True).start()
             say(f"the AI's computer {self.mine.number} is on: {cpus} processors, {memory_mb} MB")
             return {"on": True}
+
+    def _start(self) -> None:
+        """The box, and the screen that it needs. When that does not come up, it is tried again: a run that goes on by itself after
+        a start of the VM has nobody who would press Start once more."""
+        for left in reversed(range(SCREEN_TRIES)):
+            try:
+                run("systemctl", "start", self.mine.box_unit, seconds=150)  # (the screen has 25 seconds, then the box has 60)
+                return
+            except Refused:
+                if not left or show(self.mine.screen_unit, "ActiveState")["ActiveState"] != "failed":
+                    raise
+            say(f"the screen of the AI's computer {self.mine.number} did not come up, and is started once more")
+            stop_unit(self.mine.box_unit, 150)
+            run("systemctl", "reset-failed", self.mine.screen_unit, self.mine.box_unit, ok=(0, 1))
 
     def _disk(self) -> None:
         run("modprobe", "nbd", "max_part=0")

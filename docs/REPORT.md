@@ -115,11 +115,14 @@ internet that the AI's commands could open, backups in a folder of your choice, 
 for the computer's own name. A sixth was found beside them. Then three more: the page could
 show old or mixed entries after a checkpoint was loaded, or saved of a stopped run (the archive itself stayed whole in every try), a website of several
 machines was closed to the AI when one of them was down, and once in many rounds the AI's screen was not ready in ten seconds after a power cut, so the run did not go on
-by itself. It has a minute now. Then one more: after a restart with other numbers for the disks the page opened no run. [FROM-WINDOWS.md](FROM-WINDOWS.md#five-faults-that-the-mac-version-found-and-how-they-stood-here)
+by itself. The cause was found with 1.3.0, see there. Then one more: after a restart with other numbers for the disks the page opened no run. [FROM-WINDOWS.md](FROM-WINDOWS.md#five-faults-that-the-mac-version-found-and-how-they-stood-here)
 lists them with their commits.
 
 With 1.3.0: the tunnel of an AI's computer lived on when its web filter was ended by force, so with two of them the emergency stop said that not everything had
 stopped. (Nothing could pass through it any more.) And the page's program did not take up the list of models again after a start.
+When the VM went off, the second computer could end before the gentle stop of its run. And once in some hundred starts the AI's screen did not come up at all: systemd
+hung up its console for the line that waits for it, in the first moment of the X server, which ended by that. After a restart of the VM the run then did not go on by itself.
+Older versions have that too, and there Start on the page helps. It is not done any more, and a screen that does not come up is tried again.
 
 With Link, four faults in Link itself, which came with it from the Windows version, and one gap in the walls around it.
 [FROM-WINDOWS.md](FROM-WINDOWS.md#for-windows-and-mac-what-was-found-in-link-here) lists each with its commit.
