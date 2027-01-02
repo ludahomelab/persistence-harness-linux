@@ -470,10 +470,11 @@ def backups() -> int:
     check("the run works, and has the note", got and "third stone" in got["last"], got["last"][-600:] if got else progress())
     began = time.monotonic()
 
-    settings = life / "life.toml"
-    before = settings.read_bytes() if settings.is_file() else b""
-    elsewhere = re.sub(rb'(?m)^server_url *=.*$', b'server_url = "https://example.com/v1"', before)
-    if check("(its settings are where they are looked for)", elsewhere != before, settings):
+    # (the harness writes at each start where the run's model is, and the web filter reads it there)
+    settings = paths.MACHINE / "run" / "start-authorized.json"
+    before = settings.read_bytes() if settings.is_file() else b"{}"
+    elsewhere = json.dumps(json.loads(before) | {"model_host": "example.com"}).encode()
+    if check("the start of the run says where its model is served", json.loads(before).get("model_host") == "10.0.2.2", before[:400]):
         look = ("for a in https://example.com/ http://example.com/ https://deb.debian.org/; do "
                 "curl -sS -m 20 -o /dev/null -w \"to $a %{http_code}\\n\" $a 2>&1; done; echo end-$((10+NUMBER))")
         got = asked(look.replace("NUMBER", "10"), "end-20")
