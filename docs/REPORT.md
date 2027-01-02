@@ -149,14 +149,17 @@ a VM on GitHub's machines, not a computer of its own.
 
 **What the first use on a real Proxmox found.** It stopped after the Proxmox ID with "This Proxmox has no network bridge". The node's name there has
 capitals, and the script had asked for it in small letters. The node of the tests was simply called `node`. Repaired on January 1, 2027, and
-now the tests run on a node called `PVE-Node1`.
+now the tests run on a node called `PVE-Node1`. Looking for more of that kind led to a test on a Proxmox that looks used, on 9.1 and on 9.3: a cluster whose other node is
+off, VM IDs limited to a range, storages that are gone or belong to another node, a bridge made for one VLAN the older way, an SDN network, and an older VM with the same
+name. The VMs came out right on both. With too few nodes of the cluster on, the script says so and stops.
 
 **Crashes that belong to the test machines, most likely.** In three of about fifty new VMs, all three on Intel machines of GitHub, a program or Debian's kernel in the
 new VM crashed at random. The script stopped and said so each time. A load test of processor, memory and disk on three such machines then found memory that changed by itself on
 one of them, and that was in a VM with none of the guide's settings in question (no balloon, no discard, no iothread, a plain processor type). With the guide's settings it found
 nothing. So the settings are not the cause, and a VM in a VM in a VM probably is. If a VM on your own Proxmox ever crashes at random, that should be looked into.
 
-**Not tried:** a Proxmox on a computer of its own, a cluster, Ceph, a network share as storage, SDN networks, and Proxmox VE 8, which it refuses.
+**Not tried:** a Proxmox on a computer of its own, Ceph, a network share as the VM's storage, SDN networks over several nodes, a sign-in to Tailscale with a real account
+(it was followed up to the address where you sign in), and Proxmox VE 8, which it refuses.
 
 **Would community-scripts.org take it?** Not as it is. New scripts go to their repository for trying out first, have to use their shared parts,
 and scripts that are plainly written by an AI and not revised by the one who sends them may be closed unread. It would mean writing it anew in their way, and the

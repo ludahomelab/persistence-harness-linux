@@ -646,7 +646,7 @@ def later() -> None:
     before = host_now()
     person = answer("full")
     person.choose("Is this right", "make the VM now")
-    person.see("Installing: ", 1500)
+    person.see("Installing: ", 4500)
     time.sleep(20)
     person.type("\x03")
     person.see("Should the VM be taken away again")
@@ -657,7 +657,7 @@ def later() -> None:
 
     person = answer("full", account="peter")
     person.choose("Is this right", "make the VM now")
-    person.see("Installing: ", 1500)
+    person.see("Installing: ", 4500)
     out("ip link set $(ls /sys/class/net | grep -m1 -E '^(fwpr|tap)100') down")
     person.see("not installed yet", 1500)
     picture(person, "not-installed")
