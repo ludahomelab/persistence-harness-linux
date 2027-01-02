@@ -137,12 +137,22 @@ def really(wanted: str) -> int:
     """The release that the real GitHub has, as the owner gets it: no made-up GitHub, and nothing set up for the test."""
     up()
     check("(this VM has no made-up GitHub)", not host("grep github.com /etc/hosts"))
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo at-work-$((40+1))"}}])
+    press_start()
+    check("(the run is at work, as on an owner's VM)", until(lambda: answers("at-work-41"), 240), progress())
+    time.sleep(10)  # (the page's program looks every few seconds which run is at work)
+    model("/test/steps", [{"tool": "shell", "input": {"command": "echo by-itself-$((40+2)); cat /home/user/mine.txt"}}])
     now = update.look()
+    check("the page says which run is stopped for it", (now.get("update") or {}).get("run") == NAME, json.dumps(now)[:300])
     check(f"the page offers {wanted}, from the real GitHub", (now.get("update") or {}).get("state") == "offer" and now["update"]["version"] == wanted, json.dumps(now)[:1500])
     began = time.monotonic()
-    status, said = update.click("")
+    status, said = update.click((now.get("update") or {}).get("run", ""))  # (the button sends the run that it shows: ui/static/update.js)
     now = update.how_it_ends()
     check("one click puts it in", status == 200 and now.get("state") == "done", f"{time.monotonic() - began:.0f} s {json.dumps([said, now])[:500]}")
+    on = until(lambda: answers("by-itself-42"), 300)
+    check("the run goes on by itself afterwards, with its files", on and "written-by-the-old-one" in on["last"], on["last"] if on else progress())
+    page.post("/api/power/stop", {"machine": True})
+    check("(stopped)", off())
     check("the program is that version now", update.own()["version"] == wanted, host("cat /opt/persistence-harness/BUILD.txt"))
     return 0
 
