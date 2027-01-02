@@ -24,11 +24,18 @@ WITH_THE_VM = (
 )
 
 
+class NoFiles:
+    """In place of app/dictation_files.py."""
+
+    def tidy(self) -> None:
+        """Nothing is there to be tidied."""
+
+
 class Dictation:
     """In place of app/dictation.py."""
 
     def __init__(self, _data=None):
-        pass
+        self.files = NoFiles()
 
     def answer(self, method: str, _path: str, _body=None, _asker=None) -> tuple:
         if method == "GET":  # (then the page shows no microphone and no page for it, ui/static/microphone.js)

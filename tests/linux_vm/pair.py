@@ -46,7 +46,7 @@ class Side:
                 cli._as_the_harness()
                 one = Page()
                 one.enter()
-                one.run = self.run
+                one.of(self.run)
                 said = getattr(one, name)(*given)
                 with os.fdopen(writer, "wb") as out:
                     out.write(json.dumps(said, default=lambda b: b.decode("utf-8", "replace")).encode())

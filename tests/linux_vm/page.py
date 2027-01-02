@@ -20,7 +20,7 @@ class Page:
             facts = cli._facts()
         self.port, self.key = int(facts["address"].rpartition(":")[2]), facts["key"]
         self.origin = facts["address"]
-        self.cookie = self.token = self.run = self.begun = ""
+        self.cookie = self.token = self.run = self.begun = self.side = ""
 
     def ask(self, method, path, body=None, headers=None, seconds=120):
         line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=seconds)
@@ -44,12 +44,19 @@ class Page:
         self.token, self.run, self.begun = (found.get(name, b"").decode() for name in (b"token", b"run", b"start"))
         return status, text
 
+    def of(self, side):
+        """From now on for this one of a pair, by its number in the list of runs: as each half of the page does it."""
+        _, headers, _ = self.ask("GET", f"/api/life?run={side}", None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
+        self.side, self.run = side, headers.get("X-Window-Run", "")
+
+    def _named(self, path):
+        return path + ("&" if "?" in path else "?") + (f"run={self.side}&for_run={self.run}" if self.side else f"run={self.run}")
+
     def get(self, path):
         # (from 1.3.0 on a read says which run it is for only where that is asked, as the page itself does it)
         if path.partition("?")[0] in ("/api/diagnostics", "/api/health", "/api/life"):
-            return self.plain(path)
-        path += ("&" if "?" in path else "?") + f"run={self.run}"
-        status, _, said = self.ask("GET", path, None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
+            return self.plain(path + (f"{'&' if '?' in path else '?'}run={self.side}" if self.side else ""))
+        status, _, said = self.ask("GET", self._named(path), None, {"Cookie": self.cookie, "Sec-Fetch-Site": "same-origin"})
         return status, json.loads(said or b"null")
 
     def plain(self, path):
@@ -68,7 +75,7 @@ class Page:
     def post(self, path, body=None, seconds=300):
         headers = {"Cookie": self.cookie, "Origin": self.origin, "Sec-Fetch-Site": "same-origin", "X-Window-Token": self.token,
                    "Content-Type": "application/json"}  # fmt: skip
-        status, _, said = self.ask("POST", path, json.dumps({**(body or {}), "for_run": self.run}), headers, seconds)
+        status, _, said = self.ask("POST", path, json.dumps({**(body or {}), "for_run": self.run, **({"run": self.side} if self.side else {})}), headers, seconds)
         return status, json.loads(said or b"null")
 
 
