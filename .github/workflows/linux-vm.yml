@@ -150,7 +150,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [old, new-1, new-2, new-3]
+        kind: [old, new-1]
     name: ${{ matrix.kind }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -166,8 +166,8 @@ jobs:
       - run: |
           R='cd /root && python3 -B source/tests/linux_vm/screen_probe.py'
           case ${{ matrix.kind }} in
-            old) python3 tests/linux_vm/vm.py run "sed -i 's/^TTYReset=no/TTYReset=yes/; s/^TTYVHangup=no/TTYVHangup=yes/' /etc/systemd/system/ph-screen.service; grep ^TTY /etc/systemd/system/ph-screen.service; systemctl daemon-reload; $R 2500 pair" ;;
-            new*) python3 tests/linux_vm/vm.py run "grep ^TTY /etc/systemd/system/ph-screen.service; $R 2500 pair" ;;
+            old) python3 tests/linux_vm/vm.py run "printf '#!/bin/sh\nsleep 0.3\nexec /usr/lib/xorg/Xorg \"\$@\"\n' > /usr/local/bin/slow-x; chmod 755 /usr/local/bin/slow-x; sed -i 's#^ExecStart=/usr/lib/xorg/Xorg#ExecStart=/usr/local/bin/slow-x#' /etc/systemd/system/ph-screen.service; cat /usr/local/bin/slow-x; sed -i 's/^TTYReset=no/TTYReset=yes/; s/^TTYVHangup=no/TTYVHangup=yes/' /etc/systemd/system/ph-screen.service; grep ^TTY /etc/systemd/system/ph-screen.service; systemctl daemon-reload; $R 40" ;;
+            new*) python3 tests/linux_vm/vm.py run "printf '#!/bin/sh\nsleep 0.3\nexec /usr/lib/xorg/Xorg \"\$@\"\n' > /usr/local/bin/slow-x; chmod 755 /usr/local/bin/slow-x; sed -i 's#^ExecStart=/usr/lib/xorg/Xorg#ExecStart=/usr/local/bin/slow-x#' /etc/systemd/system/ph-screen.service; cat /usr/local/bin/slow-x; systemctl daemon-reload; grep ^TTY /etc/systemd/system/ph-screen.service; $R 40" ;;
           esac
 
   # Two models in one run, each with a computer of its own (linux/computers.py, tests/linux_vm/pair.py). 12 GB for the VM,
