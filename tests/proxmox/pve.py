@@ -21,11 +21,12 @@ PORT = 10122
 KEY = WORK / "key"
 SSH = ["-i", str(KEY), "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null",
        "-o", "LogLevel=ERROR", "-o", "ConnectTimeout=5"]  # fmt: skip
+NODE = "PVE-Node1"  # (with capitals, as many people name theirs)
 ISOS = "https://enterprise.proxmox.com/iso/"
 ANSWER = """[global]
 keyboard = "en-us"
 country = "us"
-fqdn = "node.made-up.internal"
+fqdn = "PVE-Node1.made-up.internal"
 mailto = "root@made-up.internal"
 timezone = "America/New_York"
 root-password = "for-the-tests-only"
@@ -53,7 +54,7 @@ proxmox-auto-install-assistant prepare-iso /w/pve.iso --fetch-from iso --answer-
 
 def machine(*more: str, net: str = "") -> list[str]:
     return ["qemu-system-x86_64", "-machine", "q35,accel=kvm", "-cpu", "host", "-smp", str(os.cpu_count()), "-m",
-            os.environ.get("PVE_MEMORY", "13000"), "-nodefaults", "-display", "none", "-vga", "std", "-vnc", "127.0.0.1:9",
+            os.environ.get("PVE_MEMORY", "12000"), "-nodefaults", "-display", "none", "-vga", "std", "-vnc", "127.0.0.1:9",
             "-device", "virtio-scsi-pci,id=scsi",
             "-drive", f"file={WORK}/pve.qcow2,if=none,id=a,format=qcow2,discard=on,cache=unsafe", "-device", "scsi-hd,drive=a,bootindex=1",
             "-netdev", f"user,id=n,hostfwd=tcp:127.0.0.1:{PORT}-10.0.2.15:22{net}",
@@ -66,7 +67,8 @@ def install() -> None:
     if not KEY.exists():
         subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", KEY], check=True)
     page = urllib.request.urlopen(ISOS).read().decode()
-    newest = max(set(re.findall(r"proxmox-ve_9\.\d+-\d+\.iso", page)), key=lambda n: [int(x) for x in re.findall(r"\d+", n)])
+    which = min if os.environ.get("PVE_ISO") == "oldest" else max  # (the first and the last of Proxmox VE 9 that are still there)
+    newest = which(set(re.findall(r"proxmox-ve_9\.\d+-\d+\.iso", page)), key=lambda n: [int(x) for x in re.findall(r"\d+", n)])
     print("Proxmox's ISO:", newest, flush=True)
     subprocess.run(["curl", "-fsSL", "-o", WORK / "pve.iso", ISOS + newest], check=True)
     sums = urllib.request.urlopen(ISOS + "SHA256SUMS").read().decode()
