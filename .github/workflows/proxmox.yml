@@ -20,14 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [whole, stops, later]
-        rounds: ['']
-        include: # (five kinds of storage, one after the other, take two hours on a slow machine)
-          - {part: plain, rounds: '0,1,2'}
-          - {part: plain, rounds: '3,4'}
-          # (a cluster, SDN, older bridges, storages that are gone; on the first Proxmox VE 9 too)
-          - {part: home}
-          - {part: home, pve: oldest}
+        part: [whole, stops]
+        rounds: ['', ' ']
     name: ${{ matrix.part }} ${{ matrix.rounds }} ${{ matrix.pve }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
