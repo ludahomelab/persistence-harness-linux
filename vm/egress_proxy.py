@@ -2162,14 +2162,16 @@ def relay_wall(uplink: Uplink, run: Optional[Path] = None):
     from relay_wall import RelayWall, store
 
     def lookup(name: str) -> list[str]:
+        """What each of them says: a name with many addresses has others for each that asks."""
+        found: list[str] = []
         for server in PUBLIC_DNS:
             try:
-                return dns_a(name, server, uplink.local)[0]
+                found += dns_a(name, server, uplink.local)[0]
             except Refused:
-                return []
+                break
             except OSError:
                 continue
-        return []
+        return found
 
     return RelayWall(store(), lookup, run=run)
 

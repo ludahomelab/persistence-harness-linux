@@ -254,8 +254,11 @@ jobs:
         run: |
           python3 tests/linux_vm/vm.py off
           python3 tests/linux_vm/vm.py back
-          for n in 1 2 3 4 5 6; do
-            VM_EXTRA=behind python3 tests/linux_vm/vm.py again
+          at=front  # (the system finds the disks in an order that is partly chance, so either may give the same number)
+          for n in 1 2 3 4 5 6 7 8; do
+            if [ $at = front ]; then at=behind; else at=front; fi
+            VM_EXTRA=$at python3 tests/linux_vm/vm.py again
+            if [ $n = 8 ]; then break; fi
             python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py number same' && break
             python3 tests/linux_vm/vm.py off
           done
