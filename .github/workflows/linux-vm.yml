@@ -240,6 +240,7 @@ jobs:
           - { old: 9dfa407, disk: ext4, way: by-hand }
           - { old: linux-1.2.1-1, disk: ext4, way: by-button }
           - { old: linux-1.2.1-1, disk: btrfs, way: by-button }
+          - { old: linux-1.2.1-2, disk: ext4, way: by-button, knows: "yes" }  # (it opens them already)
     env:
       VM_WORK: /mnt/vm
     steps:
@@ -282,7 +283,7 @@ jobs:
           python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py old'
           python3 tests/linux_vm/vm.py off
           python3 tests/linux_vm/vm.py snapshot
-      - name: The disks change places, and that version opens its runs no more
+      - name: The disks change places, and that version opens its runs no more (or already does)
         id: moved
         timeout-minutes: 15
         run: |
@@ -292,7 +293,7 @@ jobs:
             python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py number other' && break
             python3 tests/linux_vm/vm.py off
           done
-          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py refused'
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/restart.py ${{ matrix.knows && 'opens by-itself-40' || 'refused' }}'
       - name: The new version is put in all the same
         id: new
         if: ${{ !cancelled() && steps.moved.outcome != 'skipped' }}
@@ -353,7 +354,13 @@ jobs:
           python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager -u ph-app -u ph-root -u ph-update | tail -80 | cut -c1-300' || true
   link:
     if: ${{ !inputs.only || inputs.only == 'link' }}
-    name: link
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: link, other: HEAD }
+          - { name: link with an older version, other: linux-1.2.1-1 }
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     env:
@@ -381,10 +388,11 @@ jobs:
         run: |
           nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
           python3 -m venv /tmp/other
+          git worktree add -q --detach /tmp/other-tree '${{ matrix.other }}'
           grep -vE '^(#|$|fastembed|onnxruntime|py_rust_stemmers|mmh3|loguru|win32_setctime|numpy)' requirements.txt > /tmp/wanted.txt
           /tmp/other/bin/pip install -q -r /tmp/wanted.txt
           cat /tmp/made-up-ca.crt >> "$(/tmp/other/bin/python -c 'import certifi; print(certifi.where())')"
-          nohup /tmp/other/bin/python -B tests/linux_vm/other_side.py code > /tmp/other.log 2>&1 &
+          nohup /tmp/other/bin/python -B tests/linux_vm/other_side.py code --tree /tmp/other-tree > /tmp/other.log 2>&1 &
           sleep 3; curl -sS http://127.0.0.1:8098/state
       - name: Install the version from before
         run: |
@@ -454,7 +462,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: link
+          name: ${{ matrix.name }}
           path: out
 
   # The version from before (OLD, installed from a clone as the guide says), then this one by the three lines of the guide,
