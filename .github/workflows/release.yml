@@ -21,6 +21,8 @@ concurrency:
 jobs:
   number:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.look.outputs.tag }}
       new: ${{ steps.look.outputs.new }}
@@ -33,6 +35,14 @@ jobs:
           tag="linux-$(python3 -c 'from linux import releases; from pathlib import Path; print(releases.here(Path(".")).version)')"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF" = refs/heads/main ] && ! git ls-remote --exit-code "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "refs/tags/$tag"; then echo "new=yes" >> "$GITHUB_OUTPUT"; fi
+      # GitHub makes a release only from a commit that a branch or a tag points to, if it has other workflow files than main. And
+      # main may have moved on by the time the tests are done. So one branch stays on the commit that is tested.
+      - if: steps.look.outputs.new == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          there="repos/$GITHUB_REPOSITORY/git/refs"
+          gh api -X PATCH "$there/heads/being-released" -f sha="$GITHUB_SHA" -F force=true --silent || gh api "$there" -f ref=refs/heads/being-released -f sha="$GITHUB_SHA" --silent
 
   linux:
     needs: number

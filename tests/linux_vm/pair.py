@@ -296,7 +296,8 @@ def checkpoint() -> int:
         now = two.get(where)[1]
         return now if not now.get("work") else None
 
-    status, said = two.post(where, {"run_id": two.run, "name": "made-up"})
+    run_id = (two.get(where)[1] or {}).get("run_id", two.run)
+    status, said = two.post(where, {"run_id": run_id, "name": "made-up"})
     saved = until(ended, 300) or {}
     row = next((row for row in saved.get("checkpoints", []) if row["name"] == "made-up"), None)
     check("a checkpoint of one side is saved while both work", row, json.dumps([status, said, saved.get("result")])[:700])
@@ -308,7 +309,7 @@ def checkpoint() -> int:
     until(lambda: boxes() == [True, False], 200)
     until(lambda: two.get(where)[1].get("load_available"), 90)
     if row:
-        status, said = two.post(where + "/load", {"run_id": two.run, "checkpoint_id": row["checkpoint_id"], "name": "made-up", "confirm": True})
+        status, said = two.post(where + "/load", {"run_id": run_id, "checkpoint_id": row["checkpoint_id"], "name": "made-up", "confirm": True})
         done = until(ended, 300) or {}
         check("it is loaded while the other one works", status in (200, 202) and (done.get("result") or {}).get("ok"), json.dumps([status, said, done.get("result")])[:900])
     steps(one=[shell("cat ~/state.txt; echo looked-$((70+4))")], two=[shell("cat ~/state.txt; echo looked-$((70+5))")])

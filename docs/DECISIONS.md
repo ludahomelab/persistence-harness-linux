@@ -175,6 +175,9 @@ Version 1.3.0 can put two models into one run, which write to each other. On Win
   does not take a newer version away. `sudo ./install.sh --older` does it on purpose.
 - **Debian's updates stay yours.** An update of the harness installs a Debian package only if one is missing.
 
+- **While a release is tested, the branch `being-released` stays on its commit.** GitHub's own programs may make a release of a commit with other
+  workflow files than `main` only if a branch or a tag points to it. Without that, a push to `main` in the meantime stopped `1.2.1-2` at the last step.
+
 ## Testing on real hardware with two VMs
 
 - **One Claude Code session, in the VM that is not restarted.** With one in each VM, every restart would end the one that tests it, and two
