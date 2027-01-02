@@ -140,6 +140,82 @@ jobs:
           name: ${{ matrix.part }}
           path: out
 
+  # Two models in one run, each with a computer of its own (linux/computers.py, tests/linux_vm/pair.py). 12 GB for the VM,
+  # as the guide says for a pair.
+  pair:
+    name: pair
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      VM_WORK: /mnt/vm
+      VM_MEMORY: "12288"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: ./.github/actions/debian-vm
+      - name: A made-up GitHub and a made-up model server, outside the VM
+        run: |
+          python3 tests/linux_vm/github.py make /tmp/github
+          sudo iptables -t nat -I OUTPUT -p tcp -d 127.0.0.1 --dport 443 -j REDIRECT --to-ports 8443
+          nohup python3 tests/linux_vm/github.py serve /tmp/github > /tmp/github.log 2>&1 &
+          nohup python3 tests/linux_vm/model_server.py --port 8099 > /tmp/model.log 2>&1 &
+          sleep 3
+          python3 tests/linux_vm/vm.py put /tmp/github/github.crt /usr/local/share/ca-certificates/
+          python3 tests/linux_vm/vm.py run 'update-ca-certificates | tail -2; echo 10.0.2.2 github.com >> /etc/hosts'
+      - name: Install Persistence Harness
+        run: |
+          git archive --format=tar.gz -o /tmp/source.tgz HEAD
+          python3 tests/linux_vm/vm.py put /tmp/source.tgz /root/
+          python3 tests/linux_vm/vm.py run 'mkdir -p /root/source && tar -C /root/source -xzf /root/source.tgz && cd /root/source && ./install.sh'
+      - name: Made and started on the page, and both at work
+        id: run
+        timeout-minutes: 25
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py run'
+      - name: What neither of them reaches
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py walls'
+      - name: One side stopped, both, and the emergency stop
+        timeout-minutes: 30
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py stops'
+      - name: The VM is shut down and started again
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: |
+          began=$SECONDS; python3 tests/linux_vm/vm.py off; took=$((SECONDS - began))
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py again'
+          echo "The shutdown with both at work took $took s."; [ "$took" -lt 90 ]
+      - name: The power is cut, and comes back
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: |
+          python3 tests/linux_vm/vm.py cut
+          python3 tests/linux_vm/vm.py again
+          python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py cut'
+      - name: One side goes back to a checkpoint
+        timeout-minutes: 20
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py checkpoint'
+      - name: New versions from the page while both work, a good one and one that is no good
+        timeout-minutes: 30
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py update'
+      - name: A run with one model beside it, and the pair deleted for good
+        timeout-minutes: 15
+        if: ${{ !cancelled() && steps.run.outcome == 'success' }}
+        run: python3 tests/linux_vm/vm.py run 'cd /root && python3 -B source/tests/linux_vm/pair.py away'
+      - name: What it looked like
+        if: always()
+        run: |
+          tail -20 /tmp/github.log || true
+          python3 tests/linux_vm/vm.py run 'journalctl -b --no-pager -u ph-app -u ph-root -u "ph-box*" -u "ph-machine*" -u "ph-screen*" | tail -120 | cut -c1-300' || true
+          python3 tests/linux_vm/vm.py get /root/stage1 out/ || true
+          for f in out/stage1/pair-*.png; do echo "PICTURE $f"; python3 tests/linux_vm/vm.py small "$f" | base64 -w0; echo; done || true
+
   # An update of a VM that was set up with the version from before (9882947), and then the connection to an AI in
   # another harness. The relays are the two of relay/, in containers beside the VM as they would be at home and on a
   # VPS. The other side is the same program's parts, without a run (tests/linux_vm/other_side.py). The Windows version
