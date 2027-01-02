@@ -44,6 +44,8 @@ These are the same files, so their repairs and tests hold here too:
   of a connection (`linux/neighbours.py`) and of a folder (`linux/private.py`).
 - **Training data and lessons on your other computers.** On Windows they are for the PC only. Nobody sits at this VM: its screen is
   the AI's. So here the devices that you let in may make and download them. View-only links still may not.
+- **The second computer of a pair** is a second box in the same VM, made ready without a question. On Windows it is a second virtual machine
+  that you have to agree to. [DECISIONS.md](DECISIONS.md#two-models-in-one-run) says why.
 - **After a restart** a run goes on by itself (`linux/again.py`). On Windows you press Start.
 - **Quit** became **Restart the program**, because the page has to be there again without you.
 - **Emergency stop** goes in the same order as on Windows: marks, the way to the web, the run, the AI's computer. The kernel freezes
@@ -104,6 +106,7 @@ Found beside them:
 
 | Windows commit | What it brings |
 |---|---|
+| `8a422fd` (1.3.0, with Brice Hoehn's `bd4df46`) | Two models in one run, the clock and the messages of 1.3.0, and Link beside a pair. Merged with its history. New for Linux: the second computer (`linux/computers.py`), because the Windows way loads and builds a second virtual machine. |
 | `478e07b` | The page of the other AI says what to change when it refuses something. A name may hold the word "harness" beside another word. A relay's address without its port gets the hint that the port is missing. |
 
 ## Left out
@@ -117,7 +120,7 @@ Found beside them:
 | Dictation | Its speech program is made for Windows, so the page has no microphone here. Your own keyboard's dictation works in the page. |
 | The window, the taskbar button, the icon (8 to 11, 15) | There is no desktop of yours in the VM. |
 | "Keep the PC awake" | A VM does not go to sleep. |
-| Looking for new versions | It would offer the Windows installer. |
+| The installers for Windows and Mac with their signatures, and their workflows | This version has its own way for updates. |
 | The setup pages | `install.sh` does all of it. |
 | The checks for QEMU crashes under Windows (parts of 1 and 5) | There is no QEMU inside. |
 
