@@ -199,9 +199,9 @@ WALLS = (
     "echo root-$(sudo -n id -u); ls /run/harness/door /run/harness/x11 | tr '\\n' ' '; "
     "for p in 2222 2223 2224 47610 6000 6001; do timeout 3 bash -c \"</dev/tcp/127.0.0.1/$p\" 2>/dev/null && echo open-port-$p; done; "
     "for a in 127.0.0.1:2222 127.0.0.1:2223 localhost:2223 10.0.2.15:2223; do curl -sk -m 5 -o /dev/null -w \"$a %{http_code}\\n\" http://$a/; done; "
-    "sudo -n env DISPLAY=:1 timeout 5 xdpyinfo >/dev/null 2>&1 && echo other-screen; "
+    "for d in 0 1; do DISPLAY=:$d timeout 5 xrandr -q >/dev/null 2>&1 && echo shows-screen-$d; done; "
     "sudo -n bash -c 'ls /var/lib/persistence-harness* /proc/1/root/var/lib/persistence-harness* /run/persistence-harness* 2>/dev/null' | head -3; "
-    "sudo -n grep -rslE 'from-(1|2)$' /home /root /tmp 2>/dev/null | tr '\\n' ' '; sudo -n pgrep -fa 'nspawn|harness[.]run|guest.py'; "
+    "sudo -n grep -rslE 'from-(1|2)$' /home /root /tmp 2>/dev/null | tr '\\n' ' '; sudo -n pgrep -fa '[n]spawn|[h]arness[.]run|[g]uest[.]py'; "
     "sudo -n ls /dev | grep -E 'nbd|sd|vd'; sudo -n ip link 2>/dev/null | grep -c mtu; echo walled-$((50+NUMBER))"
 )
 
@@ -213,9 +213,9 @@ def walls() -> int:
     for who in NUMBERS:
         row = told(f"walled-5{who}", who, 300)
         said = row["last"] if row else ""
-        check(f"{who}, as administrator in its computer, finds its own door and screen only", "root-0" in said and "ssh.sock" in said and "X0" in said and "X1" not in said, said[-900:])
+        check(f"{who}, as administrator in its computer, finds its own door and screen only", "root-0" in said and "ssh.sock" in said and "X0" in said and "X1" not in said and "shows-screen-0" in said, said[-1500:])
         check(f"{who} reaches no door, no screen, no file and no program of the other, or of the harness",
-              row and "open-port" not in said and "other-screen" not in said and "persistence-harness" not in said and "nspawn" not in said.split("walled")[0].split("X0", 1)[-1]
+              row and "open-port" not in said and "shows-screen-1" not in said and "persistence-harness" not in said and not re.search(r"nspawn|harness\.run|guest\.py", said)
               and not re.search(r"(?m)^\W*(nbd|sd|vd)", said) and all(code in ("000", "403") for code in re.findall(r":222\d (\d{3})", said)))  # fmt: skip
     ids = [host(f"stat -c %u {one.root}/home/user/mine.txt; ps -o uid= -p $(pgrep -f 'nspawn.*{one.root}' | tail -1)") for one in paths.COMPUTERS]
     print("      accounts out here:", ids)
@@ -367,7 +367,7 @@ def away() -> int:
     found = json.dumps(said)
     row = next((one for one in page.plain("/api/runs")[1].get("trash", []) if one.get("name") == NAME), None)
     if check("(it is there)", row, found[:300]):
-        status, said = page.post("/api/runs/delete", {"id": row["id"], "revision": row["revision"]})
+        status, said = page.post("/api/runs/delete", {"id": row["id"], "revision": row["revision"], "name": row["name"]})
         left = until(lambda: not host(f"ls {paths.SECOND.machine}/disk/machine.qcow2 {paths.SECOND.machine}/disks/*.qcow2 2>/dev/null"), 60)
         check("deleted for good, its disk in the second computer is gone, too", status == 200 and left, json.dumps(said)[:300] + host(f"ls -la {paths.SECOND.machine}/disk*"))
     print(host("df -h / | tail -1; du -sh /var/lib/persistence-harness/machine*"))

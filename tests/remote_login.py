@@ -55,8 +55,11 @@ class OtherLogin(unittest.TestCase):
         self.assertEqual((status, headers["Content-Type"]), (403, front.HTML))
         self.assertEqual(headers["Content-Security-Policy"], CLOSED_CSP)
         for words in entry.OTHER_ACCOUNT:
-            self.assertIn(words, body)
+            self.assertIn(front.vm_words.of_the_page(words) if front.vm_words else words, body)
         told = (body + str(headers)).lower()
+        for shown in ("sudo persistence-harness account", "sudo persistence-harness connect", "name@example.com") if front.vm_words else ():
+            self.assertIn(shown, told)  # (what to type in the VM's console: docs/DECISIONS.md, "The VM's Tailscale account")
+            told = told.replace(shown, "")
         for secret in (LOGIN, OTHER, "example", HOST, OWN, PHONE, "the-mark", self.entry.page_key, *_product()):
             self.assertNotIn(secret.lower(), told)
         self.assertNotIn(MARK_HEADER, headers)

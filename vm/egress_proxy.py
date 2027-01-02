@@ -2117,6 +2117,8 @@ async def keep_tunnel(args, local_port: int, log: Log, job: int) -> None:
     prints as errors is read as it comes and only its start and end are kept (read_said):
     a server that makes it print without end cannot fill this program's memory."""
     winproc = _processes()
+    # (On Windows the job ends it with this program, however that ends. On Linux the kernel does, when it is asked for that.)
+    ends_with_us = {"preexec_fn": linuxproc._dies_with} if LINUX else {}
     wait = 2
     while True:
         if sys.platform == "darwin" and os.getppid() == 1:
@@ -2125,7 +2127,7 @@ async def keep_tunnel(args, local_port: int, log: Log, job: int) -> None:
         proc = await asyncio.create_subprocess_exec(*tunnel_command(args, local_port),
                                                     stdin=subprocess.DEVNULL,
                                                     stdout=subprocess.DEVNULL,
-                                                    stderr=subprocess.PIPE)
+                                                    stderr=subprocess.PIPE, **ends_with_us)
         winproc.add_to_job(job, proc.pid)
         log.note({"event": "tunnel-start", "pid": proc.pid})
         first, last, total = await read_said(proc.stderr)

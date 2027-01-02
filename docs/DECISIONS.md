@@ -236,6 +236,8 @@ Version 1.3.0 can put two models into one run, which write to each other. On Win
 - **DHCP only.** The address of a VM is better fixed in the router, where the other addresses are. The script shows it at the end.
 - **The VM's Tailscale account is another one than that of the owner's devices** in the guide's main way (asked for). `connect` says before it
   shows a code which accounts can use it. Letting an account in stays with the VM's console.
+  The page that a device with another account gets names the two lines to type there, and with them the program. On Windows it does not name
+  it. Here the other account is most often the owner's own, and only somebody whom Tailscale lets reach the VM sees that page.
 - **Its tests run on a real Proxmox VE,** installed from Proxmox's own ISO in a VM of GitHub's machines.
 
 ## Left out

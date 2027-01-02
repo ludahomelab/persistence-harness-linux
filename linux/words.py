@@ -83,7 +83,7 @@ SENTENCES = (
     ("This PC has to be on, awake and signed in, with this program open.", "The VM has to be on, and signed in to Tailscale."),
     ("https://tailscale.com/download/windows", "https://tailscale.com/download/linux"),
     ("This can only be changed at the PC.", "This can only be changed in the VM's console: sudo persistence-harness account"),
-    ("Or, at the PC, open Settings, Devices and add this account under \"Another Tailscale account\".",
+    ("Or, at the PC, open Settings, Devices and add this account under \"Another Tailscale account\". Then load this page again.",
      "Or let this account in: in the VM's console, type sudo persistence-harness account and this account's name, such as "
      "name@example.com. Then type sudo persistence-harness connect there for a code, and load this page again."),
     ("On this PC, use the program's window. If it is closed, click the program's icon beside the clock, or open it from the Start menu.",
